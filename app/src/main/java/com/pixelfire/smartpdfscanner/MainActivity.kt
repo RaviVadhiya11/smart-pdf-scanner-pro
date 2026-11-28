@@ -887,6 +887,21 @@ class MainActivity : AppCompatActivity() {
             if(size<=0f)return
             canvas.save();canvas.translate((width-size)/2f,(height-size)/2f);canvas.scale(size/24f,size/24f)
             when(symbol){
+                "scan" -> {
+                    canvas.drawLine(2f,8f,2f,2f,ink);canvas.drawLine(2f,2f,8f,2f,ink)
+                    canvas.drawLine(16f,2f,22f,2f,ink);canvas.drawLine(22f,2f,22f,8f,ink)
+                    canvas.drawLine(2f,16f,2f,22f,ink);canvas.drawLine(2f,22f,8f,22f,ink)
+                    canvas.drawLine(16f,22f,22f,22f,ink);canvas.drawLine(22f,22f,22f,16f,ink)
+                    canvas.drawLine(4f,12f,20f,12f,ink)
+                }
+                "sparkle" -> {
+                    val star=android.graphics.Path().apply{moveTo(12f,2f);quadTo(14f,10f,22f,12f);quadTo(14f,14f,12f,22f);quadTo(10f,14f,2f,12f);quadTo(10f,10f,12f,2f);close()}
+                    canvas.drawPath(star,ink)
+                }
+                "contrast" -> {
+                    canvas.drawCircle(12f,12f,9f,ink)
+                    ink.style=Paint.Style.FILL;canvas.drawArc(3f,3f,21f,21f,90f,180f,true,ink);ink.style=Paint.Style.STROKE
+                }
                 "user" -> {
                     canvas.drawCircle(12f,7f,4f,ink)
                     canvas.drawRoundRect(4f,14f,20f,22f,4f,4f,ink)
@@ -959,33 +974,46 @@ class MainActivity : AppCompatActivity() {
         }
     }.apply{importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
 
+    /** Design 2: shared light-blue surfaces for app-owned dialogs. */
+    private fun dialogBlueAction(radius:Int=22):GradientDrawable=
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF028BE9.toInt(),0xFF075BD9.toInt(),0xFF08338E.toInt())).apply{
+            cornerRadius=dp(radius).toFloat();setStroke(dp(1),0xFF419EF5.toInt())
+        }
+    private fun dialogLightSurface(radius:Int=20,stroke:Int=0xFFC9DBF6.toInt()):GradientDrawable=
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFFF9FBFF.toInt(),0xFFEAF2FF.toInt(),0xFFDDEBFF.toInt())).apply{
+            cornerRadius=dp(radius).toFloat();setStroke(dp(1),stroke)
+        }
     private fun popupOptionCard(symbol:String,title:String,subtitle:String="",primary:Boolean=false,action:(()->Unit)?=null):LinearLayout {
         val premium=title.contains("• PRO") || title.contains("Premium locked",true)
         val danger=title.startsWith("Delete",true)||title.startsWith("Remove permanently",true)
-        val accent=if(primary)0xFFFFFFFF.toInt() else if(danger)0xFFB42336.toInt() else if(premium)0xFF5936AA.toInt() else 0xFF2563EB.toInt()
-        val surface=if(primary)gradient(0xFF1764DE.toInt(),0xFF0B3F99.toInt(),18)
-            else rounded(if(danger)0xFFFFF5F6.toInt() else if(premium)0xFFF7F3FF.toInt() else 0xFFF8FAFF.toInt(),18,if(danger)0xFFF1D0D5.toInt() else 0xFFDCE7F5.toInt())
+        val filled=primary&&!danger
+        val accent=if(filled)0xFFFFFFFF.toInt() else if(danger)0xFFB42336.toInt() else if(premium)0xFF5936AA.toInt() else 0xFF0758DA.toInt()
+        val surface=if(primary&&!danger)dialogBlueAction(18)
+            else if(danger)rounded(0xFFFFF5F6.toInt(),18,0xFFF1D0D5.toInt())
+            else if(premium)rounded(0xFFF7F3FF.toInt(),18,0xFFE1D6FA.toInt())
+            else dialogLightSurface(18)
         val row=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            minimumHeight=dp(64);setPadding(dp(12),dp(10),dp(12),dp(10))
-            background=if(action!=null)android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(if(primary)0x33FFFFFF else 0x223478F6),surface,null)else surface
+            minimumHeight=dp(60);setPadding(dp(11),dp(9),dp(11),dp(9))
+            background=if(action!=null)android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(if(filled)0x33FFFFFF else 0x223478F6),surface,null)else surface
             if(action!=null){isClickable=true;isFocusable=true;setOnClickListener{action()}}
         }
         val tile=FrameLayout(this).apply{
-            background=rounded(if(primary)0x26FFFFFF else if(premium)0xFFEDE5FF.toInt() else if(danger)0xFFFFE7EB.toInt() else 0xFFE4EEFF.toInt(),12)
+            background=if(filled)rounded(0x26FFFFFF,13) else if(danger)rounded(0xFFFFE7EB.toInt(),13)
+                else if(premium)rounded(0xFFEDE5FF.toInt(),13) else rounded(0xFFFFFFFF.toInt(),13,0xFFCCDFFB.toInt())
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             when(symbol){
                 "drive" -> addView(driveBrandIcon(),FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER))
-                "camera","gallery","qr","document","trash","shield","download","upload","print","search","share","edit","folder" -> addView(popupGlyph(symbol,accent),FrameLayout.LayoutParams(-1,-1))
+                "camera","gallery","qr","document","trash","shield","download","upload","print","search","share","edit","folder","user","mail","lock","sparkle","contrast","scan" -> addView(popupGlyph(symbol,accent),FrameLayout.LayoutParams(-1,-1))
                 else -> addView(label(symbol,if(symbol.length>2)12f else 20f,accent,true).apply{gravity=Gravity.CENTER},FrameLayout.LayoutParams(-1,-1))
             }
         }
         row.addView(tile,LinearLayout.LayoutParams(dp(44),dp(44)))
         val copy=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(11),0,dp(6),0)}
-        copy.addView(label(title,14f,if(primary)0xFFFFFFFF.toInt() else 0xFF172B4D.toInt(),true))
-        if(subtitle.isNotBlank()){copy.addView(gap(3));copy.addView(label(subtitle,12f,if(primary)0xFFDCE8FF.toInt() else 0xFF52627A.toInt()))}
+        copy.addView(label(title,14f,if(filled)0xFFFFFFFF.toInt() else if(danger)0xFFB42336.toInt() else 0xFF142C54.toInt(),true))
+        if(subtitle.isNotBlank()){copy.addView(gap(2));copy.addView(label(subtitle,12f,if(filled)0xFFE6F0FF.toInt() else 0xFF52698A.toInt()))}
         row.addView(copy,LinearLayout.LayoutParams(0,-2,1f))
-        row.addView(label("›",22f,if(primary)0xFFFFFFFF.toInt() else 0xFF7186A6.toInt()).apply{importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO})
+        row.addView(label("›",21f,if(filled)0xFFFFFFFF.toInt() else 0xFF5377AB.toInt()).apply{importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO})
         return row
     }
 
@@ -995,12 +1023,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun popupHeader(panel:LinearLayout,kicker:String,title:String,subtitle:String){
         val hero=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(13),dp(15),dp(14));background=gradient(0xFF103F91.toInt(),0xFF071E50.toInt(),16)
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(13),dp(13),dp(13),dp(13));background=dialogLightSurface(22)
         }
-        hero.addView(label(kicker,10f,0xFFC1D7FF.toInt(),true))
-        hero.addView(gap(5));hero.addView(label(title,18f,0xFFFFFFFF.toInt(),true))
-        hero.addView(gap(4));hero.addView(label(subtitle,12f,0xFFDCE8FF.toInt()))
-        panel.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+        val copy=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        copy.addView(label(kicker,10f,0xFF0758DA.toInt(),true))
+        copy.addView(gap(4));copy.addView(label(title,18f,0xFF142C54.toInt(),true))
+        copy.addView(gap(3));copy.addView(label(subtitle,12f,0xFF52698A.toInt()))
+        hero.addView(copy,LinearLayout.LayoutParams(0,-2,1f))
+        val tile=FrameLayout(this).apply{
+            background=dialogBlueAction(17);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            val symbol=when{
+                kicker.contains("SCAN")->"scan"
+                kicker.contains("CLOUD")->"upload"
+                kicker.contains("RECOVERY")->"trash"
+                kicker.contains("EXPORT")->"download"
+                kicker.contains("IMPORT")->"folder"
+                else->"document"
+            }
+            addView(popupGlyph(symbol,0xFFFFFFFF.toInt()),FrameLayout.LayoutParams(-1,-1))
+        }
+        hero.addView(tile,LinearLayout.LayoutParams(dp(46),dp(46)).apply{leftMargin=dp(10)})
+        panel.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
     }
 
     // Single-choice action menus keep the native ListView click dispatch and original indices.
@@ -1051,21 +1094,21 @@ class MainActivity : AppCompatActivity() {
                                 setDimAmount(0f)
                             } else {
                                 setLayout(minOf(dp(560), (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(1))), attributes.height)
-                                setDimAmount(0.52f)
+                                setDimAmount(0.58f)
                             }
                             setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                             setBackgroundDrawable(if (fullScreen) android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt())
-                                else rounded(0xFFFFFFFF.toInt(), 26, 0xFFD9E5F5.toInt()))
+                                else dialogLightSurface(28,0xFFC2D7FA.toInt()))
                         }
                         // Decorate the existing native title rather than replacing it. This preserves
                         // accessibility, custom titles, dynamic titles, native list and form callbacks.
                         view.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.let { heading ->
                             if (heading.visibility == View.VISIBLE && heading.text.isNotBlank()) {
-                                heading.setTextColor(0xFFFFFFFF.toInt())
-                                heading.textSize = 18f
+                                heading.setTextColor(0xFF142C54.toInt())
+                                heading.textSize = 20f
                                 heading.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                                heading.setPadding(dp(14),dp(12),dp(14),dp(12))
-                                heading.background = gradient(0xFF174B9C.toInt(),0xFF0B245A.toInt(),16)
+                                heading.setPadding(0,dp(6),0,dp(8))
+                                heading.background = null
                                 heading.maxLines = Int.MAX_VALUE
                                 if (Build.VERSION.SDK_INT >= 28) heading.isAccessibilityHeading = true
                             }
@@ -1092,13 +1135,12 @@ class MainActivity : AppCompatActivity() {
                                 node.setPadding(dp(14), dp(12), dp(14), dp(12))
                                 node.minimumHeight = dp(48)
                                 val inputSurface = android.graphics.drawable.StateListDrawable().apply {
-                                    addState(intArrayOf(android.R.attr.state_focused),rounded(0xFFFFFFFF.toInt(),14,0xFF3478F6.toInt()))
-                                    addState(intArrayOf(),rounded(0xFFF3F7FF.toInt(),14,0xFFD4E2F4.toInt()))
+                                    addState(intArrayOf(android.R.attr.state_focused),rounded(0xFFFFFFFF.toInt(),16,0xFF0758DA.toInt()))
+                                    addState(intArrayOf(),dialogLightSurface(16))
                                 }
                                 node.background = inputSurface
-                                (node.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
-                                    it.topMargin = dp(8); it.bottomMargin = dp(8)
-                                }
+                                // Keep the editor's original layout margins; compact rows and tables
+                                // must not be expanded by a global theme.
                             }
                             if (node is android.widget.CompoundButton) {
                                 node.setTextColor(0xFF243B5A.toInt())
@@ -1137,16 +1179,16 @@ class MainActivity : AppCompatActivity() {
                                 setTextColor(android.content.res.ColorStateList(
                                     arrayOf(disabled, intArrayOf()), intArrayOf(0xFF66758A.toInt(), foreground)))
                                 val surface = android.graphics.drawable.StateListDrawable().apply {
-                                    addState(disabled, rounded(0xFFE8EDF5.toInt(), 14))
-                                    addState(intArrayOf(), if (destructive && primary) gradient(0xFFC93649.toInt(),0xFF9F2034.toInt(),14) else if (primary) gradient(0xFF3478F6.toInt(), 0xFF1556BE.toInt(), 14)
-                                        else if(destructive)rounded(0xFFFFF1F2.toInt(),14,0xFFF2CDD3.toInt())
-                                        else rounded(0xFFF0F5FC.toInt(), 14, 0xFFDCE7F5.toInt()))
+                                    addState(disabled, rounded(0xFFE8EDF5.toInt(), 20))
+                                    addState(intArrayOf(), if (destructive && primary) gradient(0xFFC93649.toInt(),0xFF9F2034.toInt(),20) else if (primary) dialogBlueAction(22)
+                                        else if(destructive)rounded(0xFFFFF1F2.toInt(),20,0xFFF2CDD3.toInt())
+                                        else rounded(0xFFFFFFFF.toInt(), 20, 0xFFC5D6EE.toInt()))
                                 }
                                 backgroundTintList = null
                                 background = android.graphics.drawable.RippleDrawable(
                                     android.content.res.ColorStateList.valueOf(if (primary) 0x33FFFFFF else 0x223478F6), surface, null)
                                 stateListAnimator=null
-                                elevation=0f
+                                elevation=if(primary&&!destructive)dp(2).toFloat() else 0f
                             }
                         }
                         styleAction(AlertDialog.BUTTON_POSITIVE, true)
@@ -2201,7 +2243,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showHomeOverflowMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
+        val popup = PopupMenu(android.view.ContextThemeWrapper(this, R.style.DocNexaPopupMenuTheme), anchor)
         popup.menu.add("Premium plans").setOnMenuItemClickListener { studioPremiumInfo(); true }
         popup.menu.add("Favourite documents").setOnMenuItemClickListener { showFavouriteDocs(); true }
         popup.menu.add("Google Drive & Backup").setOnMenuItemClickListener { showDriveBackupHub(); true }
@@ -3971,7 +4013,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDocsOptions(anchor: View) {
-        val menu = PopupMenu(this, anchor)
+        val menu = PopupMenu(android.view.ContextThemeWrapper(this, R.style.DocNexaPopupMenuTheme), anchor)
         menu.menu.add("Search documents").setOnMenuItemClickListener {
             showDocumentSearch(); true
         }
@@ -5970,13 +6012,13 @@ class MainActivity : AppCompatActivity() {
     private fun studioPremiumInfo(feature: String = "") {
         premiumDialog?.dismiss()
         val panel = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(8),dp(14),dp(14)) }
-        val hero = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=gradient(0xFF073B91.toInt(),0xFF4036A0.toInt(),18) }
-        hero.addView(label("♛ DOCNEXA PREMIUM",12f,0xFFFFD66B.toInt(),true))
+        val hero = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=dialogLightSurface(22) }
+        hero.addView(label("♛ DOCNEXA PREMIUM",12f,0xFF0758DA.toInt(),true))
         hero.addView(gap(5))
-        hero.addView(label(if(hasVerifiedPremium()) "Premium membership active" else "Unlock your full workspace",22f,android.graphics.Color.WHITE,true))
+        hero.addView(label(if(hasVerifiedPremium()) "Premium membership active" else "Unlock your full workspace",22f,0xFF142C54.toInt(),true))
         hero.addView(gap(5))
-        hero.addView(label("Ad-free documents • Advanced tools • 4K and 8K export",12f,0xFFE5EDFF.toInt()))
-        if(feature.isNotBlank()) hero.addView(label("$feature requires Premium",13f,0xFFFFD66B.toInt(),true))
+        hero.addView(label("Ad-free documents • Advanced tools • 4K and 8K export",12f,0xFF52698A.toInt()))
+        if(feature.isNotBlank()) hero.addView(label("$feature requires Premium",13f,0xFF5936AA.toInt(),true))
         panel.addView(hero); panel.addView(gap(12))
         fun section(title:String){panel.addView(label(title,14f,0xFF172B4D.toInt(),true));panel.addView(gap(6))}
         val comparison=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=rounded(0xFFFFFFFF.toInt(),14,0xFFDCE6F5.toInt());setPadding(dp(10),dp(6),dp(10),dp(6))}
@@ -7690,7 +7732,7 @@ class MainActivity : AppCompatActivity() {
         var selectedSignatureFont = "Cursive"
         val fontButton = nativeButton(this, ButtonRole.Secondary).apply { text = "Font: $selectedSignatureFont" }
         fontButton.setOnClickListener { anchor ->
-            val menu = PopupMenu(this, anchor)
+            val menu = PopupMenu(android.view.ContextThemeWrapper(this, R.style.DocNexaPopupMenuTheme), anchor)
             listOf("Cursive", "Serif", "Sans Serif", "Monospace", "Elegant", "Bold", "Italic").forEach { menu.menu.add(it) }
             menu.setOnMenuItemClickListener { item ->
                 selectedSignatureFont = item.title.toString()
@@ -8500,7 +8542,7 @@ class MainActivity : AppCompatActivity() {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = gradient(0xFF073B91.toInt(), 0xFF06245F.toInt(), 18)
+            background = dialogLightSurface(22)
         }
         val brandRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val iconTile = android.widget.FrameLayout(this).apply {
@@ -8509,9 +8551,9 @@ class MainActivity : AppCompatActivity() {
         }
         brandRow.addView(iconTile, LinearLayout.LayoutParams(dp(56), dp(56)).apply { rightMargin = dp(12) })
         val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brandText.addView(label("CLOUD STORAGE", 10f, 0xFFBCD7FF.toInt(), true))
-        brandText.addView(label("Google Drive & Backup", 19f, 0xFFFFFFFF.toInt(), true))
-        brandText.addView(label("Original quality • Secure access", 11f, 0xFFE1EDFF.toInt()))
+        brandText.addView(label("CLOUD STORAGE", 10f, 0xFF0758DA.toInt(), true))
+        brandText.addView(label("Google Drive & Backup", 19f, 0xFF142C54.toInt(), true))
+        brandText.addView(label("Original quality • Secure access", 11f, 0xFF52698A.toInt()))
         brandRow.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
         hero.addView(brandRow)
         panel.addView(hero); panel.addView(gap(10))
@@ -10699,22 +10741,22 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this,"A scan is already being saved.",Toast.LENGTH_SHORT).show()
             return
         }
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(4),dp(12),dp(8))}
         popupHeader(panel,"DOCNEXA • SMART SCAN PRO","High-quality document scan","Automatic edge crop, perspective correction and page quality review.")
-        val dialog=appDialog().setTitle("Scan style").setView(toolDialogScroll(panel,0.74f)).setNegativeButton("Cancel",null).create()
+        val dialog=appDialog().setTitle("Scan style").setView(toolDialogScroll(panel,0.72f)).setNegativeButton("Cancel",null).create()
         addPopupOption(panel,"camera","Natural Color","Preserve colors and fine detail; best for photos and receipts.",true){
             dialog.dismiss();launchDocumentScan(GmsDocumentScannerOptions.SCANNER_MODE_BASE,0)
         }
-        addPopupOption(panel,"✦","Enhanced Document","Google scanner cleanup for printed documents and unwanted marks."){
+        addPopupOption(panel,"sparkle","Enhanced Document","Google scanner cleanup for printed documents and unwanted marks."){
             dialog.dismiss();launchDocumentScan(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
         }
-        addPopupOption(panel,"◐","Scan with Filters","Choose color, grayscale or other available scanner filters."){
+        addPopupOption(panel,"contrast","Scan with Filters","Choose color, grayscale or other available scanner filters."){
             dialog.dismiss();launchDocumentScan(GmsDocumentScannerOptions.SCANNER_MODE_BASE_WITH_FILTER)
         }
-        addPopupOption(panel,"✦","Shadow Cleanup","Reduce uneven paper illumination while preserving color."){
+        addPopupOption(panel,"sparkle","Shadow Cleanup","Reduce uneven paper illumination while preserving color."){
             dialog.dismiss();launchDocumentScan(GmsDocumentScannerOptions.SCANNER_MODE_FULL,4)
         }
-        addPopupOption(panel,"◐","Clean Paper","Normalize paper lighting and create grayscale pages."){
+        addPopupOption(panel,"contrast","Clean Paper","Normalize paper lighting and create grayscale pages."){
             dialog.dismiss();launchDocumentScan(GmsDocumentScannerOptions.SCANNER_MODE_FULL,5)
         }
         addPopupOption(panel,"TXT","Adaptive B&W","High contrast text mode for black-and-white printed pages."){
