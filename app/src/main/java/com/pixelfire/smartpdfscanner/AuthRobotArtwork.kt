@@ -48,6 +48,14 @@ internal class AuthRobotArtwork(context:Context):View(context){
         c.drawArc(112f,46f,130f,64f,195f,150f,false,p);c.drawArc(151f,46f,169f,64f,195f,150f,false,p)
         p.style=Paint.Style.FILL
         fill(0xFFE5F6FF);c.drawCircle(57f,36f,2.7f,p);c.drawCircle(217f,101f,3f,p)
+        // Floating PDF document card, matching the light blue DocNexa hero.
+        c.save();c.rotate(12f,204f,88f)
+        rounded(187f,56f,232f,119f,7f,intArrayOf(color(0xFFFFFFFF),color(0xFFD5E6FF),color(0xFF96B9F2)))
+        fill(0xFF82A8DE);p.strokeWidth=2.7f;p.strokeCap=Paint.Cap.ROUND
+        c.drawLine(196f,66f,222f,66f,p);c.drawLine(196f,73f,218f,73f,p);c.drawLine(196f,80f,215f,80f,p)
+        rounded(192f,91f,227f,111f,4f,intArrayOf(color(0xFF398FFF),color(0xFF1457C7)))
+        fill(0xFFFFFFFF);p.typeface=Typeface.create("sans-serif",Typeface.BOLD);p.textSize=12f;p.textAlign=Paint.Align.CENTER;c.drawText("PDF",209.5f,105f,p)
+        c.restore()
         c.restore()
     }
 }

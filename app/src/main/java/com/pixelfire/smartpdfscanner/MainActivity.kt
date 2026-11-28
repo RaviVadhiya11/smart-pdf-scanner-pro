@@ -887,6 +887,19 @@ class MainActivity : AppCompatActivity() {
             if(size<=0f)return
             canvas.save();canvas.translate((width-size)/2f,(height-size)/2f);canvas.scale(size/24f,size/24f)
             when(symbol){
+                "user" -> {
+                    canvas.drawCircle(12f,7f,4f,ink)
+                    canvas.drawRoundRect(4f,14f,20f,22f,4f,4f,ink)
+                }
+                "mail" -> {
+                    canvas.drawRoundRect(2f,4f,22f,20f,3f,3f,ink)
+                    canvas.drawLine(3f,6f,12f,13f,ink);canvas.drawLine(12f,13f,21f,6f,ink)
+                }
+                "lock" -> {
+                    canvas.drawRoundRect(5f,10f,19f,22f,3f,3f,ink)
+                    canvas.drawArc(7f,2f,17f,15f,180f,180f,false,ink)
+                    canvas.drawCircle(12f,15f,1f,ink);canvas.drawLine(12f,16f,12f,18f,ink)
+                }
                 "camera" -> {
                     canvas.drawRoundRect(2f,6f,22f,21f,3f,3f,ink)
                     canvas.drawLine(7f,6f,9f,3f,ink);canvas.drawLine(9f,3f,15f,3f,ink);canvas.drawLine(15f,3f,17f,6f,ink)
@@ -3000,48 +3013,64 @@ class MainActivity : AppCompatActivity() {
         if (!requireInternet("Login and account creation")) return
         val dialog = android.app.Dialog(this)
         var signupMode = startWithSignup
-        val white=0xFFF5F8FF.toInt()
-        val muted=0xFFB7C7E8.toInt()
-        val cyan=0xFF6EE7FF.toInt()
-        fun neon(radius:Int):GradientDrawable=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(0xFF00C8F2.toInt(),0xFF2855ED.toInt(),0xFFA22DEC.toInt())).apply{cornerRadius=dp(radius).toFloat()}
-        fun fieldBg()=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFF304264.toInt(),0xFF1D2948.toInt())).apply{cornerRadius=dp(15).toFloat();setStroke(dp(1),0xFF7083BC.toInt())}
+        val ink=0xFF142C54.toInt()
+        val muted=0xFF52698A.toInt()
+        val blue=0xFF0758DA.toInt()
+        val white=0xFFFFFFFF.toInt()
+        fun primary(radius:Int):GradientDrawable=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF028BE9.toInt(),0xFF075BD9.toInt(),0xFF08338E.toInt())).apply{cornerRadius=dp(radius).toFloat();setStroke(dp(1),0xFF419EF5.toInt())}
+        fun fieldBg(focused:Boolean=false)=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFFF7FAFF.toInt(),0xFFEAF2FF.toInt())).apply{
+            cornerRadius=dp(16).toFloat();setStroke(dp(if(focused)2 else 1),if(focused)blue else 0xFFC5D6EE.toInt())
+        }
         val shell=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;setPadding(dp(2),dp(2),dp(2),dp(3))
-            background=neon(30);elevation=dp(14).toFloat()
+            background=rounded(0xFFE0EDFF.toInt(),30,0xFFC2D7FA.toInt());elevation=dp(14).toFloat()
         }
         val panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(9),dp(17),dp(16))
-            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF24377A.toInt(),0xFF101B3D.toInt(),0xFF151B3B.toInt(),0xFF25205B.toInt())).apply{cornerRadius=dp(28).toFloat()}
+            background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFE2EEFF.toInt(),0xFFF9FBFF.toInt(),0xFFF1F6FF.toInt())).apply{cornerRadius=dp(28).toFloat()}
         }
         shell.addView(panel,LinearLayout.LayoutParams(-1,-1))
         val scroll=ScrollView(this).apply{isFillViewport=true;isVerticalScrollBarEnabled=false}
         val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL}
-        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        top.addView(label("DOCNEXA  •  SECURE ACCESS",10f,cyan,true),LinearLayout.LayoutParams(0,-2,1f))
-        val close=label("×",28f,white,true).apply{
-            gravity=Gravity.CENTER;contentDescription="Close login";background=rounded(0xFF34436F.toInt(),24,0xFF6373A4.toInt())
-            setOnClickListener{dialog.dismiss()}
+        val hero=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
+            setPadding(dp(10),dp(4),dp(10),dp(12))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFFDAE9FF.toInt(),0xFFF7FAFF.toInt(),0xFFBFD9FF.toInt())).apply{cornerRadius=dp(22).toFloat()}
         }
-        top.addView(close,LinearLayout.LayoutParams(dp(44),dp(44)));content.addView(top,LinearLayout.LayoutParams(-1,-2))
-        content.addView(AuthRobotArtwork(this),LinearLayout.LayoutParams(-1,dp(128)))
-        content.addView(label("Welcome to DocNexa",19f,white,true).apply{gravity=Gravity.CENTER})
-        val headline=label("",24f,white,true).apply{gravity=Gravity.CENTER}
+        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        top.addView(label("DOCNEXA  •  SECURE ACCESS",10f,blue,true),LinearLayout.LayoutParams(0,-2,1f))
+        val close=label("×",26f,ink,true).apply{
+            gravity=Gravity.CENTER;contentDescription="Close login";background=rounded(white,24,0xFFD2E2FA.toInt())
+            elevation=dp(2).toFloat();setOnClickListener{dialog.dismiss()}
+        }
+        top.addView(close,LinearLayout.LayoutParams(dp(44),dp(44)));hero.addView(top,LinearLayout.LayoutParams(-1,-2))
+        hero.addView(AuthRobotArtwork(this),LinearLayout.LayoutParams(-1,dp(112)))
+        val brand=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+        val logo=ImageView(this).apply{setImageDrawable(packageManager.getApplicationIcon(packageName));scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="DocNexa app icon"}
+        brand.addView(logo,LinearLayout.LayoutParams(dp(48),dp(48)).apply{rightMargin=dp(9)})
+        val brandCopy=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        brandCopy.addView(label("DocNexa",24f,ink,true));brandCopy.addView(label("PDF Scanner & Editor",11f,muted))
+        brand.addView(brandCopy,LinearLayout.LayoutParams(-2,-2))
+        hero.addView(brand,LinearLayout.LayoutParams(-1,-2));content.addView(hero,LinearLayout.LayoutParams(-1,-2))
+        content.addView(gap(10))
+        val headline=label("",21f,ink,true).apply{gravity=Gravity.CENTER}
         content.addView(headline);content.addView(gap(3))
         val subtitle=label("",12f,muted).apply{gravity=Gravity.CENTER}
-        content.addView(subtitle);content.addView(gap(15))
+        content.addView(subtitle);content.addView(gap(14))
         val tabs=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
-            background=rounded(0xFF28365F.toInt(),25,0xFF53689E.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
+            background=rounded(0xFFE6EFFD.toInt(),25,0xFFC5D6F0.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
         }
-        fun tabButton(value:String)=label(value,14f,white,true).apply{gravity=Gravity.CENTER;isFocusable=true;minHeight=dp(48)}
+        fun tabButton(value:String)=label(value,14f,ink,true).apply{gravity=Gravity.CENTER;isFocusable=true;minHeight=dp(48)}
         val loginTab=tabButton("Login");val signupTab=tabButton("Sign Up")
         tabs.addView(loginTab,LinearLayout.LayoutParams(0,-2,1f));tabs.addView(signupTab,LinearLayout.LayoutParams(0,-2,1f))
         content.addView(tabs,LinearLayout.LayoutParams(-1,-2));content.addView(gap(15))
         fun authField(hintText:String,input:Int,autofill:String):EditText=EditText(this).apply{
-            hint=hintText;setSingleLine(true);textSize=14f;setTextColor(white);setHintTextColor(muted)
+            hint=hintText;setSingleLine(true);textSize=14f;setTextColor(ink);setHintTextColor(muted)
             inputType=input;setPadding(dp(14),dp(12),dp(14),dp(12));background=fieldBg()
             minHeight=dp(50)
             if(Build.VERSION.SDK_INT>=26)setAutofillHints(autofill)
@@ -3054,9 +3083,10 @@ class MainActivity : AppCompatActivity() {
             val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;background=fieldBg();minimumHeight=dp(52)}
             row.addView(popupGlyph(kind,muted),LinearLayout.LayoutParams(dp(34),dp(38)).apply{leftMargin=dp(6)})
             field.background=null;field.setPadding(dp(4),dp(10),dp(4),dp(10))
+            field.setOnFocusChangeListener{_,focused->row.background=fieldBg(focused)}
             row.addView(field,LinearLayout.LayoutParams(0,-2,1f))
             if(secret){
-                val toggle=label("SHOW",10f,cyan,true).apply{gravity=Gravity.CENTER;contentDescription="Show password";minimumWidth=dp(56);minimumHeight=dp(48)}
+                val toggle=label("SHOW",10f,blue,true).apply{gravity=Gravity.CENTER;contentDescription="Show password";minimumWidth=dp(56);minimumHeight=dp(48)}
                 toggle.setOnClickListener{
                     val visible=field.transformationMethod==null
                     field.transformationMethod=if(visible)android.text.method.PasswordTransformationMethod.getInstance() else null
@@ -3075,35 +3105,37 @@ class MainActivity : AppCompatActivity() {
             content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
         val agreement=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val consent=android.widget.CheckBox(this).apply{buttonTintList=android.content.res.ColorStateList.valueOf(cyan);contentDescription="Accept terms and privacy policy"}
+        val consent=android.widget.CheckBox(this).apply{buttonTintList=android.content.res.ColorStateList.valueOf(blue);contentDescription="Accept terms and privacy policy"}
         agreement.addView(consent,LinearLayout.LayoutParams(dp(48),dp(48)))
         val legal=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        legal.addView(label("I agree to the Terms of Use and Privacy Policy.",12f,white))
+        legal.addView(label("I agree to the Terms of Use and Privacy Policy.",12f,ink))
         val links=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val terms=label("Terms of Use",12f,cyan,true).apply{setPadding(0,dp(8),dp(8),dp(8));setOnClickListener{showTermsOfUse()}}
-        val policy=label("Privacy Policy",12f,cyan,true).apply{setPadding(dp(8),dp(8),0,dp(8));setOnClickListener{showPrivacyPolicy()}}
+        val terms=label("Terms of Use",12f,blue,true).apply{setPadding(0,dp(8),dp(8),dp(8));setOnClickListener{showTermsOfUse()}}
+        val policy=label("Privacy Policy",12f,blue,true).apply{setPadding(dp(8),dp(8),0,dp(8));setOnClickListener{showPrivacyPolicy()}}
         links.addView(terms);links.addView(policy);legal.addView(links)
         agreement.addView(legal,LinearLayout.LayoutParams(0,-2,1f));content.addView(agreement,LinearLayout.LayoutParams(-1,-2))
         val recovery=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val forgot=label("Forgot password?",12f,cyan,true).apply{setPadding(0,dp(10),dp(4),dp(10));setOnClickListener{sendCloudPasswordReset(email.text.toString().trim())}}
-        val resend=label("Resend verification",12f,cyan,true).apply{gravity=Gravity.END;setPadding(dp(4),dp(10),0,dp(10));setOnClickListener{resendCloudConfirmation(email.text.toString().trim())}}
+        val forgot=label("Forgot password?",12f,blue,true).apply{setPadding(0,dp(10),dp(4),dp(10));setOnClickListener{sendCloudPasswordReset(email.text.toString().trim())}}
+        val resend=label("Resend verification",12f,blue,true).apply{gravity=Gravity.END;setPadding(dp(4),dp(10),0,dp(10));setOnClickListener{resendCloudConfirmation(email.text.toString().trim())}}
         recovery.addView(forgot,LinearLayout.LayoutParams(0,-2,1f));recovery.addView(resend,LinearLayout.LayoutParams(0,-2,1f));content.addView(recovery,LinearLayout.LayoutParams(-1,-2))
         content.addView(gap(7))
         val submit=Button(this).apply{
             isAllCaps=false;textSize=16f;typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(white)
-            background=neon(28);backgroundTintList=null;minimumHeight=dp(54);elevation=dp(5).toFloat()
+            background=primary(25);backgroundTintList=null;minimumHeight=dp(54);elevation=dp(4).toFloat()
         }
         content.addView(submit,LinearLayout.LayoutParams(-1,-2));content.addView(gap(15))
         content.addView(label("OR CONTINUE WITH",10f,muted,true).apply{gravity=Gravity.CENTER});content.addView(gap(9))
         val social=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-        fun socialButton(value:String,provider:String)=label(value,13f,white,true).apply{
-            gravity=Gravity.CENTER;minHeight=dp(50);background=fieldBg();isFocusable=true
+        fun socialButton(value:String,provider:String)=label(value,13f,ink,true).apply{
+            gravity=Gravity.CENTER;minHeight=dp(50);background=rounded(white,23,0xFFC5D6EE.toInt());isFocusable=true
             setOnClickListener{if(submit.isEnabled){if(signupMode&&!consent.isChecked)Toast.makeText(this@MainActivity,"Accept the Terms of Use and Privacy Policy first.",Toast.LENGTH_LONG).show() else beginSocialSignIn(provider)}}
         }
         social.addView(socialButton("G  Google","google"),LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=dp(4)})
         social.addView(socialButton("f  Facebook","facebook"),LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(4)})
         content.addView(social,LinearLayout.LayoutParams(-1,-2))
-        content.addView(label("Continue as Guest",13f,cyan,true).apply{
+        val switchMode=label("",13f,blue,true).apply{gravity=Gravity.CENTER;minHeight=dp(44);isFocusable=true}
+        content.addView(switchMode,LinearLayout.LayoutParams(-1,-2))
+        content.addView(label("Continue as Guest",13f,blue,true).apply{
             gravity=Gravity.CENTER;minHeight=dp(48);setOnClickListener{if(submit.isEnabled)dialog.dismiss()}
         },LinearLayout.LayoutParams(-1,-2))
         content.addView(label("Secure account access • Powered by Supabase",10f,muted).apply{gravity=Gravity.CENTER})
@@ -3114,16 +3146,18 @@ class MainActivity : AppCompatActivity() {
             confirmRow.visibility=if(signupMode)View.VISIBLE else View.GONE
             agreement.visibility=if(signupMode)View.VISIBLE else View.GONE
             forgot.visibility=if(signupMode)View.INVISIBLE else View.VISIBLE
-            loginTab.background=if(signupMode)null else neon(22);signupTab.background=if(signupMode)neon(22) else null
-            loginTab.setTextColor(if(signupMode)muted else white);signupTab.setTextColor(if(signupMode)white else muted)
+            loginTab.background=if(signupMode)null else primary(22);signupTab.background=if(signupMode)primary(22) else null
+            loginTab.setTextColor(if(signupMode)ink else white);signupTab.setTextColor(if(signupMode)white else ink)
             loginTab.isSelected=!signupMode;signupTab.isSelected=signupMode
-            headline.text=if(signupMode)"Create your AI account" else "Welcome back"
+            headline.text=if(signupMode)"Create your free account" else "Welcome back"
             subtitle.text=if(signupMode)"Sign up to access your document workspace" else "Sign in to access your cloud documents"
-            submit.text=if(signupMode)"SIGN UP  →" else "LOGIN  →"
+            submit.text=if(signupMode)"Create Account  →" else "Login to DocNexa  →"
+            switchMode.text=if(signupMode)"Already have an account?  Login" else "Don't have an account?  Sign Up"
             if(Build.VERSION.SDK_INT>=26)password.setAutofillHints(if(signupMode)"newPassword" else "password")
         }
         loginTab.setOnClickListener{if(submit.isEnabled){signupMode=false;confirm.text.clear();renderMode()}}
         signupTab.setOnClickListener{if(submit.isEnabled){signupMode=true;renderMode()}}
+        switchMode.setOnClickListener{if(submit.isEnabled){signupMode=!signupMode;if(!signupMode)confirm.text.clear();renderMode()}}
         submit.setOnClickListener{
             if(signupMode&&password.text.toString()!=confirm.text.toString()){confirm.error="Passwords do not match";return@setOnClickListener}
             if(signupMode&&!consent.isChecked){Toast.makeText(this,"Accept the Terms of Use and Privacy Policy first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
@@ -3132,7 +3166,7 @@ class MainActivity : AppCompatActivity() {
         renderMode()
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setDimAmount(0.78f)
+        dialog.window?.setDimAmount(0.58f)
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         val w=resources.displayMetrics.widthPixels;val h=resources.displayMetrics.heightPixels
         trackPrivacyWindow(dialog.window)
