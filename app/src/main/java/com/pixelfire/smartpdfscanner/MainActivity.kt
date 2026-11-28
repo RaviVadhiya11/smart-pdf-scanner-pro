@@ -3000,245 +3000,144 @@ class MainActivity : AppCompatActivity() {
         if (!requireInternet("Login and account creation")) return
         val dialog = android.app.Dialog(this)
         var signupMode = startWithSignup
-
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(22), dp(22), dp(18))
-            background = rounded(0xFFFFFFFF.toInt(), 26, 0xFFDCE8FF.toInt())
+        val white=0xFFF5F8FF.toInt()
+        val muted=0xFFB7C7E8.toInt()
+        val cyan=0xFF6EE7FF.toInt()
+        fun neon(radius:Int):GradientDrawable=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xFF00C8F2.toInt(),0xFF2855ED.toInt(),0xFFA22DEC.toInt())).apply{cornerRadius=dp(radius).toFloat()}
+        fun fieldBg()=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFF304264.toInt(),0xFF1D2948.toInt())).apply{cornerRadius=dp(15).toFloat();setStroke(dp(1),0xFF7083BC.toInt())}
+        val shell=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;setPadding(dp(2),dp(2),dp(2),dp(3))
+            background=neon(30);elevation=dp(14).toFloat()
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(9),dp(17),dp(16))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF24377A.toInt(),0xFF101B3D.toInt(),0xFF151B3B.toInt(),0xFF25205B.toInt())).apply{cornerRadius=dp(28).toFloat()}
         }
-
-        val logo = TextView(this).apply {
-            text = "D"
-            textSize = 30f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(0xFFFFFFFF.toInt())
-            background = gradient(0xFF073B91.toInt(), 0xFF3478F6.toInt(), 18)
-            layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
+        shell.addView(panel,LinearLayout.LayoutParams(-1,-1))
+        val scroll=ScrollView(this).apply{isFillViewport=true;isVerticalScrollBarEnabled=false}
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL}
+        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        top.addView(label("DOCNEXA  •  SECURE ACCESS",10f,cyan,true),LinearLayout.LayoutParams(0,-2,1f))
+        val close=label("×",28f,white,true).apply{
+            gravity=Gravity.CENTER;contentDescription="Close login";background=rounded(0xFF34436F.toInt(),24,0xFF6373A4.toInt())
+            setOnClickListener{dialog.dismiss()}
         }
-        content.addView(logo)
-        content.addView(gap(10))
-        content.addView(label("DOCNEXA", 22f, 0xFF172B4D.toInt(), true))
-        content.addView(gap(5))
-        val subtitle = label(
-            "Your documents, securely organised.",
-            12f, 0xFF718096.toInt()
-        )
-        content.addView(subtitle)
-        content.addView(gap(16))
-
-        val tabs = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = rounded(0xFFEAF2FF.toInt(), 14)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+        top.addView(close,LinearLayout.LayoutParams(dp(44),dp(44)));content.addView(top,LinearLayout.LayoutParams(-1,-2))
+        content.addView(AuthRobotArtwork(this),LinearLayout.LayoutParams(-1,dp(128)))
+        content.addView(label("Welcome to DocNexa",19f,white,true).apply{gravity=Gravity.CENTER})
+        val headline=label("",24f,white,true).apply{gravity=Gravity.CENTER}
+        content.addView(headline);content.addView(gap(3))
+        val subtitle=label("",12f,muted).apply{gravity=Gravity.CENTER}
+        content.addView(subtitle);content.addView(gap(15))
+        val tabs=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
+            background=rounded(0xFF28365F.toInt(),25,0xFF53689E.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
         }
-        fun tabButton(text: String): TextView = TextView(this).apply {
-            this.text = text
-            textSize = 13f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(12), dp(10), dp(12))
+        fun tabButton(value:String)=label(value,14f,white,true).apply{gravity=Gravity.CENTER;isFocusable=true;minHeight=dp(48)}
+        val loginTab=tabButton("Login");val signupTab=tabButton("Sign Up")
+        tabs.addView(loginTab,LinearLayout.LayoutParams(0,-2,1f));tabs.addView(signupTab,LinearLayout.LayoutParams(0,-2,1f))
+        content.addView(tabs,LinearLayout.LayoutParams(-1,-2));content.addView(gap(15))
+        fun authField(hintText:String,input:Int,autofill:String):EditText=EditText(this).apply{
+            hint=hintText;setSingleLine(true);textSize=14f;setTextColor(white);setHintTextColor(muted)
+            inputType=input;setPadding(dp(14),dp(12),dp(14),dp(12));background=fieldBg()
+            minHeight=dp(50)
+            if(Build.VERSION.SDK_INT>=26)setAutofillHints(autofill)
         }
-        val loginTab = tabButton("SIGN IN")
-        val signupTab = tabButton("CREATE ACCOUNT")
-        tabs.addView(loginTab, LinearLayout.LayoutParams(0, dp(46), 1f))
-        tabs.addView(signupTab, LinearLayout.LayoutParams(0, dp(46), 1f))
-        content.addView(tabs)
-        content.addView(gap(14))
-
-        fun authField(hintText: String, inputType: Int): EditText = EditText(this).apply {
-            hint = hintText
-            setSingleLine(true)
-            textSize = 14f
-            setTextColor(0xFF172B4D.toInt())
-            setHintTextColor(0xFF8A98AD.toInt())
-            this.inputType = inputType
-            setPadding(dp(15), dp(12), dp(15), dp(12))
-            background = rounded(0xFFF5F8FF.toInt(), 13, 0xFFD4E1F5.toInt())
-        }
-
-        val name = authField(
-            "Your full name",
-            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        )
-        val email = authField(
-            "you@example.com",
-            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        )
-        val password = authField(
-            "Password (minimum 8 characters)",
-            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        )
-
-        fun captionView(text: String): TextView = label(text, 10f, 0xFF52627D.toInt(), true).apply {
-            gravity = Gravity.START
-            setPadding(dp(2), 0, 0, dp(6))
-        }
-        val nameCaption = captionView("FULL NAME")
-        val emailCaption = captionView("EMAIL ADDRESS")
-        val passwordCaption = captionView("PASSWORD")
-        content.addView(nameCaption)
-        content.addView(name, LinearLayout.LayoutParams(-1, dp(50)))
-        content.addView(gap(10))
-        content.addView(emailCaption)
-        content.addView(email, LinearLayout.LayoutParams(-1, dp(50)))
-        content.addView(gap(10))
-        content.addView(passwordCaption)
-        val passwordRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(0xFFF5F8FF.toInt(), 13, 0xFFD4E1F5.toInt())
-            clipToOutline = true
-        }
-        password.background = null
-        password.setPadding(dp(15), dp(12), dp(4), dp(12))
-        passwordRow.addView(password, LinearLayout.LayoutParams(0, dp(50), 1f))
-        val showPassword = TextView(this).apply {
-            text = "SHOW"
-            textSize = 10f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(0xFF3478F6.toInt())
-            setPadding(dp(10), 0, dp(14), 0)
-        }
-        showPassword.setOnClickListener {
-            val visible = password.inputType == (android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
-            password.inputType = if (visible) {
-                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            } else {
-                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        val name=authField("Full name",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS,"personName")
+        val email=authField("Email address",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,"emailAddress")
+        val password=authField("Password",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,"password")
+        val confirm=authField("Confirm password",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,"newPassword")
+        fun fieldRow(field:EditText,kind:String,secret:Boolean=false):LinearLayout{
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;background=fieldBg();minimumHeight=dp(52)}
+            row.addView(popupGlyph(kind,muted),LinearLayout.LayoutParams(dp(34),dp(38)).apply{leftMargin=dp(6)})
+            field.background=null;field.setPadding(dp(4),dp(10),dp(4),dp(10))
+            row.addView(field,LinearLayout.LayoutParams(0,-2,1f))
+            if(secret){
+                val toggle=label("SHOW",10f,cyan,true).apply{gravity=Gravity.CENTER;contentDescription="Show password";minimumWidth=dp(56);minimumHeight=dp(48)}
+                toggle.setOnClickListener{
+                    val visible=field.transformationMethod==null
+                    field.transformationMethod=if(visible)android.text.method.PasswordTransformationMethod.getInstance() else null
+                    toggle.text=if(visible)"SHOW" else "HIDE";toggle.contentDescription=if(visible)"Show password" else "Hide password"
+                    field.setSelection(field.text.length)
+                }
+                row.addView(toggle,LinearLayout.LayoutParams(-2,-2))
             }
-            showPassword.text = if (visible) "SHOW" else "HIDE"
-            password.setSelection(password.text?.length ?: 0)
+            return row
         }
-        passwordRow.addView(showPassword, LinearLayout.LayoutParams(-2, -1))
-        content.addView(passwordRow, LinearLayout.LayoutParams(-1, dp(50)))
-        content.addView(gap(8))
-
-        val recovery = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val nameRow=fieldRow(name,"user")
+        val emailRow=fieldRow(email,"mail")
+        val passRow=fieldRow(password,"lock",true)
+        val confirmRow=fieldRow(confirm,"lock",true)
+        listOf(nameRow,emailRow,passRow,confirmRow).forEach{row->
+            content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
-        val forgot = TextView(this).apply {
-            text = "Forgot password?"
-            textSize = 12f
-            setTextColor(0xFF3478F6.toInt())
-            setPadding(dp(2), dp(8), dp(8), dp(8))
-            setOnClickListener { sendCloudPasswordReset(email.text.toString().trim()) }
-        }
-        val resend = TextView(this).apply {
-            text = "Resend verification"
-            textSize = 12f
-            setTextColor(0xFF3478F6.toInt())
-            gravity = Gravity.END
-            setPadding(dp(8), dp(8), dp(2), dp(8))
-            setOnClickListener { resendCloudConfirmation(email.text.toString().trim()) }
-        }
-        recovery.addView(forgot, LinearLayout.LayoutParams(0, -2, 1f))
-        recovery.addView(resend, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(recovery)
-        content.addView(gap(14))
-
-        val submit = Button(this).apply {
-            text = "SIGN IN  →"
-            isAllCaps = false
-            textSize = 15f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFFFFFFF.toInt())
-            background = gradient(0xFF073B91.toInt(), 0xFF3478F6.toInt(), 14)
-            backgroundTintList = null
-            layoutParams = LinearLayout.LayoutParams(-1, dp(50))
-        }
-        content.addView(submit)
-        content.addView(gap(11))
-        content.addView(label("OR CONTINUE WITH", 10f, 0xFF718096.toInt(), true).apply {
-            gravity = Gravity.CENTER
-        })
+        val agreement=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val consent=android.widget.CheckBox(this).apply{buttonTintList=android.content.res.ColorStateList.valueOf(cyan);contentDescription="Accept terms and privacy policy"}
+        agreement.addView(consent,LinearLayout.LayoutParams(dp(48),dp(48)))
+        val legal=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        legal.addView(label("I agree to the Terms of Use and Privacy Policy.",12f,white))
+        val links=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val terms=label("Terms of Use",12f,cyan,true).apply{setPadding(0,dp(8),dp(8),dp(8));setOnClickListener{showTermsOfUse()}}
+        val policy=label("Privacy Policy",12f,cyan,true).apply{setPadding(dp(8),dp(8),0,dp(8));setOnClickListener{showPrivacyPolicy()}}
+        links.addView(terms);links.addView(policy);legal.addView(links)
+        agreement.addView(legal,LinearLayout.LayoutParams(0,-2,1f));content.addView(agreement,LinearLayout.LayoutParams(-1,-2))
+        val recovery=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val forgot=label("Forgot password?",12f,cyan,true).apply{setPadding(0,dp(10),dp(4),dp(10));setOnClickListener{sendCloudPasswordReset(email.text.toString().trim())}}
+        val resend=label("Resend verification",12f,cyan,true).apply{gravity=Gravity.END;setPadding(dp(4),dp(10),0,dp(10));setOnClickListener{resendCloudConfirmation(email.text.toString().trim())}}
+        recovery.addView(forgot,LinearLayout.LayoutParams(0,-2,1f));recovery.addView(resend,LinearLayout.LayoutParams(0,-2,1f));content.addView(recovery,LinearLayout.LayoutParams(-1,-2))
         content.addView(gap(7))
-
-        val socialButtons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val submit=Button(this).apply{
+            isAllCaps=false;textSize=16f;typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(white)
+            background=neon(28);backgroundTintList=null;minimumHeight=dp(54);elevation=dp(5).toFloat()
         }
-        fun socialButton(title: String, backgroundColor: Int, textColor: Int, provider: String): TextView =
-            TextView(this).apply {
-                text = title
-                textSize = 13f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setTextColor(textColor)
-                background = rounded(backgroundColor, 13, 0xFFD4E1F5.toInt())
-                setOnClickListener { beginSocialSignIn(provider) }
-            }
-        socialButtons.addView(
-            socialButton("G   Google", 0xFFFFFFFF.toInt(), 0xFF172B4D.toInt(), "google"),
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) }
-        )
-        socialButtons.addView(
-            socialButton("f   Facebook", 0xFFEAF2FF.toInt(), 0xFF073B91.toInt(), "facebook"),
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) }
-        )
-        content.addView(socialButtons)
-        content.addView(gap(8))
-
-        val guest = TextView(this).apply {
-            text = "Continue as Guest"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF3478F6.toInt())
-            setPadding(dp(12), dp(12), dp(12), dp(10))
-            setOnClickListener { dialog.dismiss() }
+        content.addView(submit,LinearLayout.LayoutParams(-1,-2));content.addView(gap(15))
+        content.addView(label("OR CONTINUE WITH",10f,muted,true).apply{gravity=Gravity.CENTER});content.addView(gap(9))
+        val social=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+        fun socialButton(value:String,provider:String)=label(value,13f,white,true).apply{
+            gravity=Gravity.CENTER;minHeight=dp(50);background=fieldBg();isFocusable=true
+            setOnClickListener{if(submit.isEnabled){if(signupMode&&!consent.isChecked)Toast.makeText(this@MainActivity,"Accept the Terms of Use and Privacy Policy first.",Toast.LENGTH_LONG).show() else beginSocialSignIn(provider)}}
         }
-        content.addView(guest)
-        content.addView(gap(2))
-        content.addView(label(
-            "Your account is protected. Your password is securely handled by Supabase.",
-            10f, 0xFF718096.toInt()
-        ).apply { gravity = Gravity.CENTER })
-        scroll.addView(content)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, -1))
-        dialog.setContentView(panel)
-
-        fun renderMode() {
-            nameCaption.visibility = if (signupMode) View.VISIBLE else View.GONE
-            name.visibility = if (signupMode) View.VISIBLE else View.GONE
-            forgot.visibility = if (signupMode) View.GONE else View.VISIBLE
-            loginTab.setTextColor(if (signupMode) 0xFF718096.toInt() else 0xFF073B91.toInt())
-            loginTab.background = if (signupMode) null else rounded(0xFFFFFFFF.toInt(), 11)
-            signupTab.setTextColor(if (signupMode) 0xFF073B91.toInt() else 0xFF718096.toInt())
-            signupTab.background = if (signupMode) rounded(0xFFFFFFFF.toInt(), 11) else null
-            submit.text = if (signupMode) "CREATE ACCOUNT  →" else "SIGN IN  →"
-            subtitle.text = if (signupMode) {
-                "Create your secure account and sync your documents."
-            } else {
-                "Welcome back. Sign in to access your cloud documents."
-            }
+        social.addView(socialButton("G  Google","google"),LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=dp(4)})
+        social.addView(socialButton("f  Facebook","facebook"),LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(4)})
+        content.addView(social,LinearLayout.LayoutParams(-1,-2))
+        content.addView(label("Continue as Guest",13f,cyan,true).apply{
+            gravity=Gravity.CENTER;minHeight=dp(48);setOnClickListener{if(submit.isEnabled)dialog.dismiss()}
+        },LinearLayout.LayoutParams(-1,-2))
+        content.addView(label("Secure account access • Powered by Supabase",10f,muted).apply{gravity=Gravity.CENTER})
+        scroll.addView(content,ViewGroup.LayoutParams(-1,-2));panel.addView(scroll,LinearLayout.LayoutParams(-1,-1))
+        dialog.setContentView(shell)
+        fun renderMode(){
+            nameRow.visibility=if(signupMode)View.VISIBLE else View.GONE
+            confirmRow.visibility=if(signupMode)View.VISIBLE else View.GONE
+            agreement.visibility=if(signupMode)View.VISIBLE else View.GONE
+            forgot.visibility=if(signupMode)View.INVISIBLE else View.VISIBLE
+            loginTab.background=if(signupMode)null else neon(22);signupTab.background=if(signupMode)neon(22) else null
+            loginTab.setTextColor(if(signupMode)muted else white);signupTab.setTextColor(if(signupMode)white else muted)
+            loginTab.isSelected=!signupMode;signupTab.isSelected=signupMode
+            headline.text=if(signupMode)"Create your AI account" else "Welcome back"
+            subtitle.text=if(signupMode)"Sign up to access your document workspace" else "Sign in to access your cloud documents"
+            submit.text=if(signupMode)"SIGN UP  →" else "LOGIN  →"
+            if(Build.VERSION.SDK_INT>=26)password.setAutofillHints(if(signupMode)"newPassword" else "password")
         }
-        loginTab.setOnClickListener { signupMode = false; renderMode() }
-        signupTab.setOnClickListener { signupMode = true; renderMode() }
-        submit.setOnClickListener {
-            cloudAuthenticate(
-                email.text.toString().trim(), password.text.toString(),
-                signupMode, dialog, submit, name.text.toString().trim()
-            )
+        loginTab.setOnClickListener{if(submit.isEnabled){signupMode=false;confirm.text.clear();renderMode()}}
+        signupTab.setOnClickListener{if(submit.isEnabled){signupMode=true;renderMode()}}
+        submit.setOnClickListener{
+            if(signupMode&&password.text.toString()!=confirm.text.toString()){confirm.error="Passwords do not match";return@setOnClickListener}
+            if(signupMode&&!consent.isChecked){Toast.makeText(this,"Accept the Terms of Use and Privacy Policy first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+            cloudAuthenticate(email.text.toString().trim(),password.text.toString(),signupMode,dialog,submit,name.text.toString().trim())
         }
         renderMode()
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val screenWidth = resources.displayMetrics.widthPixels
-        val screenHeight = resources.displayMetrics.heightPixels
-        val dialogWidth = minOf((screenWidth * 0.94f).toInt(), dp(520))
-        val dialogHeight = minOf((screenHeight * 0.86f).toInt(), screenHeight - dp(80))
+        dialog.window?.setDimAmount(0.78f)
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        val w=resources.displayMetrics.widthPixels;val h=resources.displayMetrics.heightPixels
         trackPrivacyWindow(dialog.window)
-        dialog.window?.setLayout(dialogWidth, dialogHeight)
-        if (!isInternetAvailable() || appLockRequired()) refreshStrictOnlineGate(raise = true)
+        dialog.window?.setLayout(minOf((w*0.94f).toInt(),dp(480)),minOf((h*0.92f).toInt(),h-dp(32)))
+        if(!isInternetAvailable()||appLockRequired())refreshStrictOnlineGate(raise=true)
     }
 
     private fun resendCloudConfirmation(email: String, dialog: AlertDialog? = null) {
