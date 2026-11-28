@@ -178,7 +178,7 @@ private class SignatureCanvas(context: android.content.Context) : View(context) 
     }
 }
 
-private class ImageCropView(context: android.content.Context, private var source: Bitmap) : View(context) {
+private class ImageCropView(context: android.content.Context, private var source: Bitmap, private val ownsSource:Boolean=false) : View(context) {
     private val imageRect = android.graphics.RectF()
     private val cropRect = android.graphics.RectF()
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -197,6 +197,7 @@ private class ImageCropView(context: android.content.Context, private var source
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(0xFF111827.toInt())
+        if(source.isRecycled)return
         val scale = minOf(width.toFloat() / source.width, height.toFloat() / source.height)
         val w = source.width * scale
         val h = source.height * scale
@@ -224,6 +225,7 @@ private class ImageCropView(context: android.content.Context, private var source
                     cropRect.left to cropRect.top, cropRect.right to cropRect.top,
                     cropRect.left to cropRect.bottom, cropRect.right to cropRect.bottom
                 )
+                parent?.requestDisallowInterceptTouchEvent(true)
                 activeCorner = corners.indices.minByOrNull { i ->
                     val dx = event.x - corners[i].first
                     val dy = event.y - corners[i].second
@@ -242,7 +244,7 @@ private class ImageCropView(context: android.content.Context, private var source
                 invalidate()
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { activeCorner = -1; if (event.action == MotionEvent.ACTION_UP) performClick(); return true }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { parent?.requestDisallowInterceptTouchEvent(false);activeCorner = -1; if (event.action == MotionEvent.ACTION_UP) performClick(); return true }
         }
         return true
     }
@@ -254,12 +256,20 @@ private class ImageCropView(context: android.content.Context, private var source
 
     fun rotateImage() {
         val matrix = android.graphics.Matrix().apply { postRotate(90f) }
-        source = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+        val old=source
+        source = Bitmap.createBitmap(old, 0, 0, old.width, old.height, matrix, true)
+        if(ownsSource&&old!==source)old.recycle()
         cropRect.setEmpty()
         invalidate()
     }
 
+    fun releaseOwnedImage(){if(ownsSource&&!source.isRecycled)source.recycle()}
+    fun copyCropForExport():Bitmap{
+        val crop=getCroppedBitmap()
+        return if(crop===source)source.copy(Bitmap.Config.ARGB_8888,false) else crop
+    }
     fun getCroppedBitmap(): Bitmap {
+        if(imageRect.isEmpty||cropRect.isEmpty)return source
         val sx = source.width / imageRect.width()
         val sy = source.height / imageRect.height()
         val left = ((cropRect.left - imageRect.left) * sx).toInt().coerceIn(0, source.width - 1)
@@ -11001,38 +11011,67 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null))
     }
 
-    private fun showPassportPhotoEditor(uri: Uri) {
-        try {
-            val source = contentResolver.openInputStream(uri).use { input ->
-                if (input != null) BitmapFactory.decodeStream(input) else null
-            } ?: throw IllegalStateException("Could not open selected photo")
-            val cropView = ImageCropView(this, source)
-            val sizeOptions = arrayOf("35 × 45 mm (Passport)", "2 × 2 inch (Square)", "25 × 35 mm (Wallet)")
-            var selectedSize = 0
-            val panel = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                addView(cropView, LinearLayout.LayoutParams(-1, dp(390)))
-                addView(label("Drag crop handles. Choose a print size below.", 12f, 0xFF53627A.toInt()))
-            }
-            addNativeAdCard(panel)
-            appDialog().setTitle("Passport Photo Maker")
-                .setView(panel)
-                .setSingleChoiceItems(sizeOptions, 0) { _, which -> selectedSize = which }
-                .setPositiveButton("Create Photo Sheet") { _, _ ->
-                    val cropped = cropView.getCroppedBitmap()
-                    createPassportPhotoSheet(cropped, selectedSize)
+    private fun showPassportPhotoEditor(uri:Uri){
+        if(!requireInternet("Passport photo"))return
+        val owner=signedInUserId()
+        advancedToolJob("Opening passport photo…"){
+            val source=decodeImageSafely(uri,3600,minOf(8_000_000L,exportPixelBudget()))
+            runOnUiThread{
+                if(isFinishing||isDestroyed||owner!=signedInUserId()){source.recycle();return@runOnUiThread}
+                val crop=ImageCropView(this,source,true)
+                val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(6),dp(12),dp(10))}
+                popupHeader(panel,"DOCNEXA • PHOTO STUDIO","Passport Photo Maker","Crop, choose a physical photo size and preview before saving.")
+                panel.addView(crop,LinearLayout.LayoutParams(-1,dp(260)))
+                val tools=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+                tools.addView(nativeButton(this).apply{text="Rotate 90°";setOnClickListener{try{crop.rotateImage()}catch(_:OutOfMemoryError){Toast.makeText(this@MainActivity,"Not enough memory to rotate.",Toast.LENGTH_SHORT).show()}}},LinearLayout.LayoutParams(0,-2,1f))
+                tools.addView(nativeButton(this).apply{text="Reset crop";setOnClickListener{crop.resetCrop()}},LinearLayout.LayoutParams(0,-2,1f))
+                panel.addView(tools)
+                fun spinner(title:String,items:List<String>):android.widget.Spinner{
+                    panel.addView(label(title,11f,0xFF0758DA.toInt(),true))
+                    val view=android.widget.Spinner(this)
+                    view.adapter=android.widget.ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,items)
+                    view.minimumHeight=dp(48);panel.addView(view,LinearLayout.LayoutParams(-1,-2))
+                    return view
                 }
-                .setNeutralButton("Rotate", null)
-                .setNegativeButton("Cancel", null)
-                .create().also { dialog ->
-                    dialog.setOnShowListener {
-                        dialog.window?.setLayout(-1, dp(650))
-                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { cropView.rotateImage() }
-                    }
-                }.show()
-        } catch (e: Exception) {
-            Toast.makeText(this, e.localizedMessage ?: "Could not open photo", Toast.LENGTH_LONG).show()
+                val sizes=spinner("PHOTO SIZE",PassportPrintPlan.photos.map{it.label})
+                val papers=spinner("OUTPUT LAYOUT",listOf("Single photo","A4 print sheet","4 × 6 inch print sheet"))
+                papers.setSelection(1)
+                val counts=spinner("NUMBER OF PHOTOS",listOf("1"))
+                var countValues=listOf(1)
+                fun updateCounts(){
+                    val photo=PassportPrintPlan.photos[sizes.selectedItemPosition.coerceAtLeast(0)]
+                    val paper=PassportPrintPlan.papers.getOrNull(papers.selectedItemPosition-1)
+                    val max=if(paper==null)1 else PassportPrintPlan.capacity(photo,paper)
+                    countValues=listOf(1,4,6,8,max).filter{it in 1..max}.distinct().sorted()
+                    counts.adapter=android.widget.ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,countValues.map{it.toString()+" photo(s)"})
+                    counts.setSelection(countValues.indexOf(6).takeIf{it>=0}?:countValues.lastIndex)
+                    counts.isEnabled=paper!=null
+                }
+                val listener=object:android.widget.AdapterView.OnItemSelectedListener{
+                    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){updateCounts()}
+                    override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
+                }
+                sizes.onItemSelectedListener=listener;papers.onItemSelectedListener=listener;updateCounts()
+                panel.addView(label("The selected crop is centered to the chosen aspect ratio. Photo background is not automatically removed. Use a suitable source photo and confirm the official ID requirements.",11f,0xFF52698A.toInt()))
+                val disposeAd=addNativeAdCard(panel)
+                val dialog=appDialog().setTitle("Passport Photo Studio").setView(toolDialogScroll(panel,0.73f))
+                    .setNegativeButton("Cancel",null).setPositiveButton("Preview & Save",null).create()
+                dialog.setOnDismissListener{disposeAd();crop.releaseOwnedImage()}
+                dialog.show()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                    if(owner!=signedInUserId()){dialog.dismiss();return@setOnClickListener}
+                    if(!requireInternet("Passport photo"))return@setOnClickListener
+                    try{
+                        val photo=PassportPrintPlan.photos[sizes.selectedItemPosition]
+                        val paper=PassportPrintPlan.papers.getOrNull(papers.selectedItemPosition-1)
+                        val layout=PassportPrintPlan.layout(photo,paper,countValues.getOrElse(counts.selectedItemPosition){1})
+                        val copy=crop.copyCropForExport()
+                        dialog.dismiss()
+                        createPassportPhotoSheet(copy,layout,owner)
+                    }catch(e:Exception){Toast.makeText(this,e.localizedMessage?:"Unable to prepare photo",Toast.LENGTH_LONG).show()}
+                    catch(_:OutOfMemoryError){Toast.makeText(this,"Not enough memory for this photo",Toast.LENGTH_LONG).show()}
+                }
+            }
         }
     }
 
@@ -11063,69 +11102,109 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun createPassportPhotoSheet(photo: Bitmap, sizeChoice: Int) {
-        Thread {
-            try {
-                val mmWidth = when (sizeChoice) { 1 -> 50f; 2 -> 25f; else -> 35f }
-                val mmHeight = when (sizeChoice) { 1 -> 50f; 2 -> 35f; else -> 45f }
-                val targetAspect = mmWidth / mmHeight
-                val passportPhoto = if (photo.width.toFloat() / photo.height.toFloat() > targetAspect) {
-                    val cropWidth = (photo.height * targetAspect).toInt().coerceIn(1, photo.width)
-                    Bitmap.createBitmap(photo, (photo.width - cropWidth) / 2, 0, cropWidth, photo.height)
-                } else {
-                    val cropHeight = (photo.width / targetAspect).toInt().coerceIn(1, photo.height)
-                    Bitmap.createBitmap(photo, 0, (photo.height - cropHeight) / 2, photo.width, cropHeight)
-                }
-                val pageWidth = 595
-                val pageHeight = 842
-                val margin = 24f
-                val gap = 10f
-                val photoW = mmWidth * 72f / 25.4f
-                val photoH = mmHeight * 72f / 25.4f
-                val cols = ((pageWidth - 2 * margin + gap) / (photoW + gap)).toInt().coerceAtLeast(1)
-                val rows = ((pageHeight - 2 * margin + gap) / (photoH + gap)).toInt().coerceAtLeast(1)
-                val sheet = Bitmap.createBitmap(pageWidth * 2, pageHeight * 2, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(sheet)
-                canvas.drawColor(android.graphics.Color.WHITE)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                val w = photoW * 2; val h = photoH * 2; val g = gap * 2; val m = margin * 2
-                for (row in 0 until rows) for (col in 0 until cols) {
-                    val left = m + col * (w + g)
-                    val top = m + row * (h + g)
-                    canvas.drawBitmap(passportPhoto, null, android.graphics.RectF(left, top, left + w, top + h), paint)
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = 1f
-                    paint.color = 0xFF999999.toInt()
-                    canvas.drawRect(left, top, left + w, top + h, paint)
-                    paint.style = Paint.Style.FILL
-                    paint.color = android.graphics.Color.BLACK
-                }
-                val jpgValues = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "DocNexa_Passport_Photos_${System.currentTimeMillis()}.jpg")
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/DocNexa")
-                }
-                val jpgUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, jpgValues) ?: error("Could not create photo sheet")
-                contentResolver.openOutputStream(jpgUri).use { output ->
-                    if (output == null) error("Could not save photo sheet")
-                    sheet.compress(Bitmap.CompressFormat.JPEG, 95, output)
-                }
-                val doc = PdfDocument()
-                val page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create())
-                page.canvas.drawColor(android.graphics.Color.WHITE)
-                val printBitmap = Bitmap.createScaledBitmap(sheet, pageWidth, pageHeight, true)
-                page.canvas.drawBitmap(printBitmap, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                doc.finishPage(page)
-                val pdfBytes = ByteArrayOutputStream().also { doc.writeTo(it) }.toByteArray()
-                doc.close()
-                val pdfUri = savePdfBytes(pdfBytes, "Passport_Photo_Sheet")
-                runOnUiThread {
-                    showExportSuccess(jpgUri, jpgValues.getAsString(MediaStore.Images.Media.DISPLAY_NAME) ?: "Passport_Photos.jpg", "image/jpeg")
-                }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, e.localizedMessage ?: "Passport photo sheet failed", Toast.LENGTH_LONG).show() }
+    private fun drawPassportLayout(canvas:Canvas,photo:Bitmap,layout:PassportPrintPlan.Layout,scale:Float){
+        canvas.drawColor(android.graphics.Color.WHITE)
+        val target=layout.photo.width/layout.photo.height
+        val w=photo.width;val h=photo.height
+        val source=if(w.toDouble()/h>target){
+            val cw=(h*target).toInt().coerceIn(1,w);Rect((w-cw)/2,0,(w-cw)/2+cw,h)
+        }else{
+            val ch=(w/target).toInt().coerceIn(1,h);Rect(0,(h-ch)/2,w,(h-ch)/2+ch)
+        }
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        for(pos in layout.positions){
+            val rect=android.graphics.RectF((pos.x*scale).toFloat(),(pos.y*scale).toFloat(),
+                ((pos.x+layout.photo.width)*scale).toFloat(),((pos.y+layout.photo.height)*scale).toFloat())
+            canvas.drawBitmap(photo,source,rect,paint)
+            if(layout.paper!=layout.photo){
+                paint.style=Paint.Style.STROKE;paint.strokeWidth=0.25f*scale;paint.color=0xFFB0B0B0.toInt()
+                canvas.drawRect(rect,paint);paint.style=Paint.Style.FILL
             }
-        }.start()
+        }
+    }
+
+    private fun createPassportPhotoSheet(photo:Bitmap,layout:PassportPrintPlan.Layout,owner:String){
+        advancedToolJob("Preparing passport photo preview…"){
+            val preview:Bitmap
+            try{
+                val scale=(900.0/maxOf(layout.paper.width,layout.paper.height)).toFloat()
+                preview=Bitmap.createBitmap((layout.paper.width*scale).toInt().coerceAtLeast(1),(layout.paper.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+                drawPassportLayout(Canvas(preview),photo,layout,scale)
+            }catch(e:Exception){photo.recycle();throw e}
+            catch(_:OutOfMemoryError){photo.recycle();error("Not enough memory for photo preview")}
+            runOnUiThread{
+                if(isFinishing||isDestroyed||owner!=signedInUserId()){photo.recycle();preview.recycle();return@runOnUiThread}
+                val folder=privateDocumentsDir()
+                val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(6),dp(12),dp(10))}
+                popupHeader(panel,"DOCNEXA • PASSPORT EXPORT","Passport Photo Ready","Review your photo layout and choose file formats.")
+                val image=ImageView(this).apply{setImageBitmap(preview);scaleType=ImageView.ScaleType.FIT_CENTER;background=dialogLightSurface(16);contentDescription="Passport photo sheet preview"}
+                panel.addView(image,LinearLayout.LayoutParams(-1,dp(270)))
+                val width=PassportPrintPlan.pixels(layout.paper.width);val height=PassportPrintPlan.pixels(layout.paper.height)
+                panel.addView(label(layout.photo.label+" • "+layout.count+" photo(s) • "+layout.paper.label,14f,0xFF142C54.toInt(),true))
+                panel.addView(label(width.toString()+" × "+height+" px • 300 DPI raster target",12f,0xFF52698A.toInt()))
+                panel.addView(gap(8))
+                val jpg=android.widget.CheckBox(this).apply{text="JPG • High quality (98%)";isChecked=true;minimumHeight=dp(48)}
+                val png=android.widget.CheckBox(this).apply{text="PNG • Lossless";isChecked=true;minimumHeight=dp(48)}
+                val pdf=android.widget.CheckBox(this).apply{text="PDF • Print-ready physical size";isChecked=true;minimumHeight=dp(48)}
+                listOf(jpg,png,pdf).forEach{panel.addView(it)}
+                panel.addView(label("Saved in My Documents. Use PDF and print at Actual size / 100% (not Fit to page) for correct physical dimensions. Raster print sizing depends on the printing app.",11f,0xFF52698A.toInt()))
+                val dialog=appDialog().setTitle("Save Passport Photo").setView(toolDialogScroll(panel,0.73f))
+                    .setNegativeButton("Close",null).setPositiveButton("Save selected",null).create()
+                var handedOff=false
+                dialog.setOnDismissListener{image.setImageDrawable(null);preview.recycle();if(!handedOff)photo.recycle()}
+                dialog.show()
+                fun update(){dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=jpg.isChecked||png.isChecked||pdf.isChecked}
+                listOf(jpg,png,pdf).forEach{it.setOnCheckedChangeListener{_,_->update()}};update()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                    if(owner!=signedInUserId()){dialog.dismiss();return@setOnClickListener}
+                    if(!requireInternet("Passport photo export"))return@setOnClickListener
+                    val selected=listOf("jpg" to jpg.isChecked,"png" to png.isChecked,"pdf" to pdf.isChecked).filter{it.second}.map{it.first}
+                    handedOff=true;dialog.dismiss()
+                    advancedToolJob("Saving passport photos…"){
+                        val saved=mutableListOf<Pair<java.io.File,String>>()
+                        var failure:String?=null
+                        var raster:Bitmap?=null
+                        try{
+                            val stamp=SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(Date())
+                            for(format in selected){
+                                require(owner==signedInUserId()){"Account changed"}
+                                val file=PrivateDocumentStore.save(folder,"Passport_Photo_"+stamp+"."+format){out->
+                                    if(format=="pdf"){
+                                        val doc=PdfDocument()
+                                        try{
+                                            val pt=72f/25.4f
+                                            val page=doc.startPage(PdfDocument.PageInfo.Builder(kotlin.math.ceil(layout.paper.width*pt).toInt(),kotlin.math.ceil(layout.paper.height*pt).toInt(),1).create())
+                                            drawPassportLayout(page.canvas,photo,layout,pt)
+                                            doc.finishPage(page);doc.writeTo(out)
+                                        }finally{doc.close()}
+                                    }else{
+                                        if(raster==null){
+                                            require(width.toLong()*height<=exportPixelBudget(12_000_000L,8L)){"Not enough memory for 300 DPI image. Export PDF or choose a smaller sheet."}
+                                            raster=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+                                            drawPassportLayout(Canvas(raster!!),photo,layout,PassportPrintPlan.DPI/25.4f)
+                                        }
+                                        check(raster!!.compress(if(format=="png")Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,if(format=="png")100 else 98,out)){"Image encoding failed"}
+                                    }
+                                    require(owner==signedInUserId()){"Account changed"}
+                                }
+                                saved.add(file to format)
+                            }
+                        }catch(e:Exception){failure=e.localizedMessage?:"Passport photo export failed"}
+                        catch(_:OutOfMemoryError){failure="Not enough memory for export. Try PDF or a smaller sheet."}
+                        finally{raster?.recycle();photo.recycle()}
+                        runOnUiThread{
+                            if(isFinishing||isDestroyed||owner!=signedInUserId())return@runOnUiThread
+                            saved.forEach{(file,format)->showExportSuccess(privateDocumentUri(file),file.name,if(format=="pdf")"application/pdf" else studioMime(format))}
+                            val message=if(failure==null)"Passport photos saved: "+saved.joinToString(" + "){it.second.uppercase(Locale.ROOT)}
+                                else "Saved "+saved.size+"/"+selected.size+" files. "+failure
+                            status.text=message
+                            if(saved.isNotEmpty())updateResultStatus(message)
+                            if(failure!=null)appDialog().setTitle("Passport export incomplete").setMessage(message).setPositiveButton("OK",null).show()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun decodeImageSafely(uri: Uri, maxEdge: Int = 2400, maxPixels: Long = 6_000_000): Bitmap {
