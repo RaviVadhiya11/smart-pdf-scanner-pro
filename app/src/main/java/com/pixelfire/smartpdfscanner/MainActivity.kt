@@ -6299,8 +6299,103 @@ class MainActivity : AppCompatActivity() {
                 val canvas=Canvas(output);canvas.drawColor(android.graphics.Color.WHITE)
                 val rect=if(fit)fitRect(source.width,source.height,width,height,0,0) else Rect(0,0,width,height)
                 canvas.drawBitmap(source,null,rect,Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                studioResult(output,"Resized",requiresPremium=premium)
+                studioMultiFormatResult(output,"Resized",requiresPremium=premium)
             }finally{source.recycle()}
+        }
+    }
+
+    /** Stream each requested format to the account's private document directory. */
+    private fun studioMultiFormatResult(bitmap:Bitmap,prefix:String,requiresPremium:Boolean=false,defaultBoth:Boolean=false,owner:String=signedInUserId()){
+        val width=bitmap.width;val height=bitmap.height
+        val preview:Bitmap
+        try{
+            val scale=minOf(1f,900f/maxOf(width,height))
+            val thumb=Bitmap.createScaledBitmap(bitmap,(width*scale).toInt().coerceAtLeast(1),(height*scale).toInt().coerceAtLeast(1),true)
+            preview=if(thumb===bitmap)bitmap.copy(Bitmap.Config.ARGB_8888,false) else thumb
+        }catch(e:Exception){bitmap.recycle();throw e}
+        catch(_:OutOfMemoryError){bitmap.recycle();error("Not enough memory for preview. Choose a smaller resolution.")}
+        runOnUiThread{
+            if(isFinishing||isDestroyed||owner!=signedInUserId()){preview.recycle();bitmap.recycle();return@runOnUiThread}
+            val directory=privateDocumentsDir()
+            val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(6),dp(12),dp(10))}
+            popupHeader(panel,"DOCNEXA • IMAGE EXPORT","High-quality image ready","Choose your output format • Original image unchanged")
+            val image=ImageView(this).apply{setImageBitmap(preview);adjustViewBounds=true;scaleType=ImageView.ScaleType.FIT_CENTER
+                background=dialogLightSurface(16);contentDescription="Processed image preview"}
+            panel.addView(image,LinearLayout.LayoutParams(-1,dp(200)))
+            panel.addView(label("${width} × ${height} px • Full-resolution export",13f,0xFF142C54.toInt(),true).apply{setPadding(0,dp(9),0,dp(5))})
+            panel.addView(label("EXPORT FORMAT",11f,0xFF0758DA.toInt(),true))
+            val formats=android.widget.RadioGroup(this).apply{orientation=android.widget.RadioGroup.VERTICAL}
+            val png=android.widget.RadioButton(this).apply{id=View.generateViewId();text="PNG • Lossless, preserves transparency";minimumHeight=dp(48)}
+            val jpg=android.widget.RadioButton(this).apply{id=View.generateViewId();text="JPG • High quality, white background";minimumHeight=dp(48)}
+            val both=android.widget.RadioButton(this).apply{id=View.generateViewId();text="PNG + JPG • Save both files";minimumHeight=dp(48)}
+            listOf(png,jpg,both).forEach{formats.addView(it,android.widget.RadioGroup.LayoutParams(-1,-2))}
+            formats.check(if(defaultBoth)both.id else png.id)
+            panel.addView(formats)
+            val quality=android.widget.SeekBar(this).apply{max=20;progress=18;contentDescription="JPEG quality"}
+            val qualityLabel=label("JPG quality: 98%",12f,0xFF52698A.toInt())
+            val qualityPanel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(qualityLabel);addView(quality,LinearLayout.LayoutParams(-1,-2))}
+            panel.addView(qualityPanel)
+            quality.setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(bar:android.widget.SeekBar?,value:Int,fromUser:Boolean){qualityLabel.text="JPG quality: "+(80+value)+"%"}
+                override fun onStartTrackingTouch(bar:android.widget.SeekBar?)=Unit
+                override fun onStopTrackingTouch(bar:android.widget.SeekBar?)=Unit
+            })
+            panel.addView(label("PNG is lossless. JPG uses the selected compression quality and replaces transparency with white.",11f,0xFF52698A.toInt()))
+            val dialog=appDialog().setTitle("Image Export Studio").setView(toolDialogScroll(panel,0.71f))
+                .setNegativeButton("Close",null).setPositiveButton("Save image",null).create()
+            var transferred=false
+            dialog.setOnDismissListener{
+                image.setImageDrawable(null);preview.recycle()
+                if(!transferred)bitmap.recycle()
+            }
+            dialog.show()
+            fun refreshChoice(){
+                qualityPanel.visibility=if(formats.checkedRadioButtonId==png.id)View.GONE else View.VISIBLE
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).text=when(formats.checkedRadioButtonId){both.id->"Save both";jpg.id->"Save JPG";else->"Save PNG"}
+            }
+            formats.setOnCheckedChangeListener{_,_->refreshChoice()}
+            refreshChoice()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                if(owner!=signedInUserId()){dialog.dismiss();return@setOnClickListener}
+                if(!requireInternet("Image export"))return@setOnClickListener
+                if(requiresPremium&&!hasVerifiedPremium()){dialog.dismiss();studioPremiumInfo("High-quality image export");return@setOnClickListener}
+                val selected=when(formats.checkedRadioButtonId){both.id->listOf("png","jpg");jpg.id->listOf("jpg");else->listOf("png")}
+                val jpegQuality=80+quality.progress
+                transferred=true;dialog.dismiss()
+                advancedToolJob("Saving high-quality images…"){
+                    val saved=mutableListOf<Pair<java.io.File,String>>()
+                    var failure:String?=null
+                    try{
+                        val stamp=SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(Date())
+                        for(format in selected){
+                            require(owner==signedInUserId()){"Account changed during export"}
+                            if(requiresPremium&&!hasVerifiedPremium())error("Premium verification required")
+                            val encoded=if(format=="jpg"&&bitmap.hasAlpha())Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).apply{
+                                Canvas(this).apply{drawColor(android.graphics.Color.WHITE);drawBitmap(bitmap,0f,0f,null)}
+                            }else bitmap
+                            try{
+                                val file=PrivateDocumentStore.save(directory,"${prefix}_${stamp}.${format}"){out->
+                                    check(encoded.compress(if(format=="png")Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,if(format=="png")100 else jpegQuality,out)){"Image encoding failed"}
+                                    require(owner==signedInUserId()){"Account changed during export"}
+                                    if(requiresPremium&&!hasVerifiedPremium())error("Premium verification required")
+                                }
+                                saved.add(file to format)
+                            }finally{if(encoded!==bitmap)encoded.recycle()}
+                        }
+                    }catch(e:Exception){failure=e.localizedMessage?:"Image export failed"}
+                    catch(_:OutOfMemoryError){failure="Not enough memory for this format. Try a smaller resolution."}
+                    finally{bitmap.recycle()}
+                    runOnUiThread{
+                        if(isFinishing||isDestroyed||owner!=signedInUserId())return@runOnUiThread
+                        saved.forEach{(file,format)->showExportSuccess(privateDocumentUri(file),file.name,studioMime(format))}
+                        val message=if(failure==null)"Saved "+saved.joinToString(" + "){it.second.uppercase(Locale.ROOT)}+" • "+width+" × "+height+" px"
+                            else "Saved "+saved.size+"/"+selected.size+" files. "+failure
+                        status.text=message
+                        if(saved.isNotEmpty())updateResultStatus(message)
+                        if(failure!=null)appDialog().setTitle("Image export incomplete").setMessage(message+"\nCompleted files are safe.").setPositiveButton("OK",null).show()
+                    }
+                }
+            }
         }
     }
 
@@ -6308,18 +6403,23 @@ class MainActivity : AppCompatActivity() {
         appDialog().setTitle("Image Upscaler • Resolution")
             .setPremiumItems(arrayOf("HD • up to 1280 px","2K • up to 2048 px",if(hasVerifiedPremium())"4K • 3840 px" else "4K • Premium locked",if(hasVerifiedPremium())"8K • 7680 px" else "8K • Premium locked")){_,i->
                 if(i>=2 && !hasVerifiedPremium()){studioPremiumInfo();return@setPremiumItems}
+                val owner=signedInUserId()
                 advancedToolJob("Upscaling image…"){
+                    require(owner==signedInUserId()){"Account changed"}
                     val edge=listOf(1280,2048,3840,7680)[i]
                     val source=decodeImageSafely(uri,edge,minOf(exportPixelBudget(),if(i>=2) 16_000_000L else 4_000_000L))
                     if(i>=2 && !hasVerifiedPremium()){source.recycle();error("Premium verification required")}
                     val runtime=Runtime.getRuntime()
                     val estimated=edge.toLong()*edge*4L*source.width.coerceAtMost(source.height)/maxOf(source.width,source.height)
                     if(estimated*3L > runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory())){source.recycle();error("Not enough memory for this resolution. Try a smaller image or 4K.")}
-                    val scale=edge.toFloat()/maxOf(source.width,source.height)
-                    val resized=Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true)
+                    val scale=edge.toDouble()/maxOf(source.width,source.height)
+                    val resized=try{
+                        Bitmap.createScaledBitmap(source,kotlin.math.round(source.width*scale).toInt().coerceAtLeast(1),kotlin.math.round(source.height*scale).toInt().coerceAtLeast(1),true)
+                    }catch(_:OutOfMemoryError){source.recycle();error("Not enough memory for this resolution. Try a smaller size.")}
+                    catch(e:Exception){source.recycle();throw e}
                     if(resized!==source) source.recycle()
-                    if(i>=2 && !hasVerifiedPremium()){resized.recycle();error("Premium verification required")}
-                    studioResult(resized,"Upscaled",if(i>=2 && !resized.hasAlpha())"jpg" else "png",98,i>=2)
+                    if(owner!=signedInUserId()||(i>=2&&!hasVerifiedPremium())){resized.recycle();error("Account or Premium access changed")}
+                    studioMultiFormatResult(resized,"Upscaled",requiresPremium=i>=2,defaultBoth=true,owner=owner)
                 }
             }.setNegativeButton("Cancel",null).show()
     }
@@ -6339,7 +6439,7 @@ class MainActivity : AppCompatActivity() {
                         Canvas(this).apply{drawColor(color);drawBitmap(foreground,0f,0f,Paint(Paint.FILTER_BITMAP_FLAG))}
                     }
                     if(foreground!==source)foreground.recycle()
-                    studioResult(output,if(color==null)"Background_Removed" else "Background_Changed",requiresPremium=true)
+                    studioMultiFormatResult(output,if(color==null)"Background_Removed" else "Background_Changed",requiresPremium=true)
                 }finally{client.close();source.recycle()}
             }
         }
@@ -6384,7 +6484,7 @@ class MainActivity : AppCompatActivity() {
                 panel.addView(nativeButton(this, ButtonRole.Secondary).apply{text="Reset crop";setOnClickListener{crop.resetCrop()}})
                 val dialog=appDialog().setTitle("Crop & Rotate").setView(panel).setPositiveButton("Preview export"){_,_->
                     val result=crop.getCroppedBitmap().copy(Bitmap.Config.ARGB_8888,false)
-                    advancedToolJob("Exporting crop…"){studioResult(result,"Cropped")}
+                    advancedToolJob("Exporting crop…"){studioMultiFormatResult(result,"Cropped")}
                 }.setNegativeButton("Cancel",null).create()
                 dialog.setOnDismissListener{source.recycle()};dialog.show()
             }
@@ -6403,7 +6503,7 @@ class MainActivity : AppCompatActivity() {
                 val width=paint.measureText(value)
                 if(width>image.width*0.9f)paint.textSize*=image.width*0.9f/width
                 Canvas(image).drawText(value,image.width*0.05f,image.height*0.9f,paint)
-                studioResult(image,"Watermarked")
+                studioMultiFormatResult(image,"Watermarked")
             }
         }.setNegativeButton("Cancel",null).show()
     }
