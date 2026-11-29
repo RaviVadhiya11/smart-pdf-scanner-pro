@@ -1567,7 +1567,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildScreen() {
         loadFolders()
         if (selectedFolder !in homeFolders) selectedFolder = homeFolders.first()
-        val bg = 0xFFF5F8FF.toInt()
+        val bg = 0xFFF0F5FF.toInt()
         val navy = 0xFF172B4D.toInt()
         val blue = 0xFF3478F6.toInt()
         val paleBlue = 0xFFEAF2FF.toInt()
@@ -1587,7 +1587,7 @@ class MainActivity : AppCompatActivity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(18))
+            setPadding(dp(12), dp(8), dp(12), dp(18))
         }
 
         // Full-width native toolbar: retain the blue brand, with Premium in the header.
@@ -1596,10 +1596,10 @@ class MainActivity : AppCompatActivity() {
         val headerShell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(88)
+            minimumHeight = dp(72)
             setPadding(dp(6), dp(10), dp(6), dp(10))
-            background = gradient(0xFF073B91.toInt(), 0xFF06245F.toInt(), 18)
-            elevation = dp(3).toFloat()
+            background = gradient(0xFF104CB4.toInt(), 0xFF031B55.toInt(), 22)
+            elevation = dp(5).toFloat()
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1677,7 +1677,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             minimumHeight = dp(52)
-            background = rounded(0x244A8CFF, 12)
+            background = rounded(0xFF082D71.toInt(), 14, 0xFF399AF8.toInt())
             isClickable = true
             isFocusable = true
             contentDescription = "DocNexa Premium plans"
@@ -1718,8 +1718,7 @@ class MainActivity : AppCompatActivity() {
         searchEntry.addView(label("  Search documents", 14f, 0xFF65738A.toInt()))
         searchEntry.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         searchEntry.addView(label("×", 21f, 0xFF65738A.toInt()))
-        content.addView(searchEntry)
-        content.addView(gap(12))
+        // Search remains available from the fixed header.
 
         // One compact horizontal quick-access strip combines navigation and top tools.
         val quickAccessScroll = HorizontalScrollView(this).apply {
@@ -1759,15 +1758,14 @@ class MainActivity : AppCompatActivity() {
         quickItem("▣ Doc Locker") { openLocker() }
         quickItem("▤ Trash") { showTrashScreen() }
         quickAccessScroll.addView(quickAccess)
-        content.addView(quickAccessScroll)
-        content.addView(gap(16))
+        // Extended quick access is placed below the primary tool grid.
 
         // Premium scan hero: compact copy, custom scanner artwork and clear primary action.
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = gradient(0xFFEAF2FF.toInt(), 0xFFDCEAFF.toInt(), 24)
-            elevation = dp(2).toFloat()
+            background = gradient(0xFF0848B7.toInt(), 0xFF031B55.toInt(), 24)
+            elevation = dp(6).toFloat()
         }
         val heroTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1776,11 +1774,11 @@ class MainActivity : AppCompatActivity() {
         val heroCopy = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        heroCopy.addView(label("DOCNEXA • SMART SCAN", 10f, blue, true))
+        heroCopy.addView(label("DOCNEXA • SMART SCAN", 10f, 0xFFA9DCFF.toInt(), true))
         heroCopy.addView(gap(8))
-        heroCopy.addView(label("Your documents.\nClear, secure,\norganized.", 22f, navy, true))
+        heroCopy.addView(label("AI Smart\nScanner", 25f, 0xFFFFFFFF.toInt(), true))
         heroCopy.addView(gap(7))
-        heroCopy.addView(label("Scan • Enhance • Save as PDF", 10.5f, muted))
+        heroCopy.addView(label("Scan documents, ID cards, receipts and more", 12f, 0xFFDCEAFF.toInt()))
         heroTop.addView(heroCopy, LinearLayout.LayoutParams(0, -2, 1f))
         val heroArt = object : View(this) {
             private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -1788,33 +1786,35 @@ class MainActivity : AppCompatActivity() {
                 super.onDraw(canvas)
                 val w = width.toFloat()
                 val h = height.toFloat()
-                val cx = w * .50f
-                val cy = h * .50f
-                paint.style = android.graphics.Paint.Style.FILL
-                paint.color = 0xFFBBD5FF.toInt()
-                canvas.drawCircle(cx, cy, minOf(w, h) * .48f, paint)
-                val rect = android.graphics.RectF(w*.25f, h*.13f, w*.75f, h*.87f)
-                paint.color = 0xFFFFFFFF.toInt()
-                canvas.drawRoundRect(rect, dp(8).toFloat(), dp(8).toFloat(), paint)
-                paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = dp(3).toFloat()
-                paint.strokeCap = android.graphics.Paint.Cap.ROUND
-                paint.color = 0xFF2164C5.toInt()
-                val l=rect.left-dp(5); val t=rect.top+dp(8); val r=rect.right+dp(5); val b=rect.bottom-dp(8); val k=dp(11).toFloat()
-                canvas.drawLine(l+k,t,l,t,paint); canvas.drawLine(l,t,l,t+k,paint)
-                canvas.drawLine(r-k,t,r,t,paint); canvas.drawLine(r,t,r,t+k,paint)
-                canvas.drawLine(l,b-k,l,b,paint); canvas.drawLine(l,b,l+k,b,paint)
-                canvas.drawLine(r-k,b,r,b,paint); canvas.drawLine(r,b,r,b-k,paint)
-                paint.color = 0xFF18A9D5.toInt()
-                paint.strokeWidth = dp(4).toFloat()
-                canvas.drawLine(w*.17f,cy,w*.83f,cy,paint)
-                paint.color = 0xFF2164C5.toInt()
-                paint.strokeWidth = dp(2).toFloat()
-                canvas.drawLine(rect.left+dp(8),rect.top+dp(22),rect.right-dp(8),rect.top+dp(22),paint)
-                canvas.drawLine(rect.left+dp(8),rect.bottom-dp(22),rect.right-dp(8),rect.bottom-dp(22),paint)
+                paint.style = Paint.Style.FILL
+                val radius = minOf(w,h)*.50f
+                paint.shader = android.graphics.RadialGradient(w*.56f,h*.50f,radius, intArrayOf(0xFF39B9FF.toInt(),0x0039B9FF),null,android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawCircle(w*.56f,h*.50f,radius,paint)
+                paint.shader=null
+                canvas.save()
+                canvas.rotate(-10f,w*.52f,h*.50f)
+                val base=android.graphics.RectF(w*.13f,h*.29f,w*.88f,h*.89f)
+                paint.color=0xFF1246A9.toInt(); canvas.drawRoundRect(base,dp(13).toFloat(),dp(13).toFloat(),paint)
+                val rim=android.graphics.RectF(w*.10f,h*.23f,w*.85f,h*.83f)
+                paint.shader=android.graphics.LinearGradient(rim.left,rim.top,rim.right,rim.bottom,0xFF7EDCFF.toInt(),0xFF2864FA.toInt(),android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRoundRect(rim,dp(13).toFloat(),dp(13).toFloat(),paint);paint.shader=null
+                paint.color=0xFF143D9A.toInt()
+                canvas.drawRoundRect(android.graphics.RectF(rim.left+dp(5),rim.top+dp(5),rim.right-dp(5),rim.bottom-dp(5)),dp(9).toFloat(),dp(9).toFloat(),paint)
+                val sheet=android.graphics.RectF(w*.26f,h*.08f,w*.76f,h*.73f)
+                paint.color=0xFF9CCAFF.toInt();canvas.drawRoundRect(android.graphics.RectF(sheet.left+dp(4),sheet.top+dp(5),sheet.right+dp(4),sheet.bottom+dp(5)),dp(8).toFloat(),dp(8).toFloat(),paint)
+                paint.shader=android.graphics.LinearGradient(sheet.left,sheet.top,sheet.right,sheet.bottom,0xFFFFFFFF.toInt(),0xFFDCEAFF.toInt(),android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRoundRect(sheet,dp(8).toFloat(),dp(8).toFloat(),paint);paint.shader=null
+                paint.strokeWidth=dp(4).toFloat();paint.strokeCap=Paint.Cap.ROUND;paint.color=0xFF70A5F8.toInt()
+                for(i in 0..3) {
+                    val y=sheet.top+sheet.height()*(.22f+i*.17f)
+                    canvas.drawLine(sheet.left+dp(9),y,sheet.right-dp(if(i==3) 19 else 9),y,paint)
+                }
+                paint.color=0xFF6BE8FF.toInt();paint.strokeWidth=dp(3).toFloat()
+                canvas.drawLine(w*.15f,h*.52f,w*.84f,h*.52f,paint)
+                canvas.restore()
             }
         }.apply { contentDescription = "Document scanner illustration" }
-        heroTop.addView(heroArt, LinearLayout.LayoutParams(dp(94), dp(112)).apply { leftMargin = dp(8) })
+        heroTop.addView(heroArt, LinearLayout.LayoutParams(dp(112), dp(128)).apply { leftMargin = dp(8) })
         hero.addView(heroTop)
         hero.addView(gap(14))
         val scanButton = Button(this).apply {
@@ -1849,66 +1849,53 @@ class MainActivity : AppCompatActivity() {
         content.addView(quickTitle)
         content.addView(gap(10))
 
+        data class HomeTool(val title:String,val icon:String,val color:Int,val action:()->Unit)
         val tools = listOf(
-            Triple("Smart Scan", "Camera scanner", "▣"),
-            Triple("PDF Tools", "Merge • Split • Edit", "PDF"),
-            Triple("Import Picture", "Images to PDF", "▧"),
-            Triple("Import File", "Open PDF files", "⇧"),
-            Triple("Compress PDF", "Reduce file size", "⌁"),
-            Triple("Image to Text", "Extract OCR text", "T"),
-            Triple("PDF to Word", "Convert document", "W"),
-            Triple("QR Scanner", "Scan QR codes", "⌗")
+            HomeTool("Scan","▣",0xFF1688FA.toInt()){startDocumentScan()},
+            HomeTool("Edit PDF","✎",0xFFEC4778.toInt()){pdfEditorPicker.launch(arrayOf("application/pdf"))},
+            HomeTool("Merge PDF","▦",0xFF8556EE.toInt()){mergePicker.launch(arrayOf("application/pdf"))},
+            HomeTool("Convert","⇄",0xFF08AD8C.toInt()){showImageStudio()},
+            HomeTool("Doc Locker","▣",0xFF7750E8.toInt()){openLocker()},
+            HomeTool("Bill Maker","₹",0xFFF39B22.toInt()){showInvoiceStudio()},
+            HomeTool("Passport Photo","▤",0xFF2789F1.toInt()){showIdPhotoMenu()},
+            HomeTool("More","•••",0xFF627B9F.toInt()){showPdfTools()}
         )
-        tools.chunked(2).forEachIndexed { rowIndex, pair ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            pair.forEachIndexed { index, item ->
-                val accent = listOf(
-                    0xFF3478F6.toInt(), 0xFFE66AA6.toInt(),
-                    0xFF42B96B.toInt(), 0xFFFFC247.toInt(),
-                    0xFFE66AA6.toInt(), 0xFFFFC247.toInt(),
-                    0xFF3478F6.toInt(), 0xFF42B96B.toInt()
-                )[rowIndex * 2 + index]
-                val action: () -> Unit = when (rowIndex * 2 + index) {
-                    0 -> ({ startDocumentScan() })
-                    1 -> ({ showPdfTools() })
-                    2 -> ({ imagePicker.launch(arrayOf("image/*")) })
-                    3 -> ({ showImportFileHub() })
-                    4 -> ({ compressPicker.launch(arrayOf("application/pdf")) })
-                    5 -> ({ ocrPicker.launch("image/*") })
-                    6 -> ({ pdfToWordPicker.launch(arrayOf("application/pdf")) })
-                    7 -> ({ showQrScanner() })
-                    else -> ({ showPdfTools() })
+        val columns=if(resources.configuration.screenWidthDp<350 || resources.configuration.fontScale>1.25f) 2 else 4
+        tools.chunked(columns).forEach { pair ->
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;clipChildren=false;clipToPadding=false}
+            pair.forEach { item ->
+                val card=LinearLayout(this).apply{
+                    orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
+                    setPadding(dp(3),dp(10),dp(3),dp(9))
+                    background=gradient(0xFFFFFFFF.toInt(),0xFFE1EAFE.toInt(),16)
+                    elevation=dp(4).toFloat();isClickable=true;isFocusable=true
+                    contentDescription=item.title;setOnClickListener{item.action()}
                 }
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(14), dp(13), dp(10), dp(12))
-                    background = rounded(0xFFFFFFFF.toInt(), 17, 0xFFE8EDF5.toInt())
-                    elevation = dp(1).toFloat()
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { action() }
-                }
-                card.addView(TextView(this).apply {
-                    text = item.third
-                    textSize = 20f
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    setTextColor(accent)
-                    background = rounded(paleBlue, 13)
-                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(42))
-                })
-                card.addView(gap(8))
-                card.addView(label(item.first, 13f, navy, true))
-                card.addView(gap(3))
-                card.addView(label(item.second, 10f, muted))
-                val params = LinearLayout.LayoutParams(0, dp(116), 1f)
-                if (index == 0) params.rightMargin = dp(8) else params.leftMargin = dp(8)
-                row.addView(card, params)
+                card.addView(TextView(this).apply{
+                    text=item.icon; textSize=22f;gravity=Gravity.CENTER
+                    typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(0xFFFFFFFF.toInt())
+                    background=gradient(item.color,android.graphics.Color.rgb((android.graphics.Color.red(item.color)*.72f).toInt(),(android.graphics.Color.green(item.color)*.72f).toInt(),(android.graphics.Color.blue(item.color)*.80f).toInt()),12)
+                    elevation=dp(3).toFloat()
+                },LinearLayout.LayoutParams(dp(40),dp(40)))
+                card.addView(gap(8));card.addView(label(item.title,11f,navy,true).apply{gravity=Gravity.CENTER;maxLines=2})
+                row.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(dp(4),dp(3),dp(4),dp(5))})
             }
-            content.addView(row)
-            content.addView(gap(10))
+            repeat(columns-pair.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            content.addView(row,LinearLayout.LayoutParams(-1,dp(if(columns==2)110 else 104)));content.addView(gap(8))
         }
 
+        val recentDocs=getSavedPdfs()
+        val recentHeading=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        recentHeading.addView(label("Recent Documents",16f,navy,true),LinearLayout.LayoutParams(0,-2,1f))
+        recentHeading.addView(label("View all",12f,blue,true).apply{setPadding(dp(8),dp(10),dp(4),dp(10));setOnClickListener{showAllDocumentsScreen()}})
+        content.addView(recentHeading);content.addView(gap(8))
+        if(recentDocs.isEmpty()) content.addView(label("Your recent documents will appear here.",12f,muted))
+        else recentDocs.take(3).forEach{content.addView(documentCard(it.first,it.second))}
+        content.addView(gap(12))
+
+        content.addView(quickAccessScroll); content.addView(gap(12))
+        content.addView(toolCard("Import File", "Open PDF and other documents", "⇧", 0xFF2563EB.toInt()) { showImportFileHub() })
+        content.addView(gap(10))
         content.addView(toolCard("Image Studio", "Convert • Resize • Remove BG • Upscale", "▧", 0xFF6546C8.toInt()) { showImageStudio() })
         content.addView(gap(10))
         content.addView(toolCard("Bill / Invoice Maker", "Bills • GST invoices • Quotations • Receipts", "₹", 0xFFEA580C.toInt()) { showInvoiceStudio() })
@@ -2317,42 +2304,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addBottomAdAndActions(root: LinearLayout) {
-        val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(0xFFFFFFFF.toInt())
-            elevation = dp(5).toFloat()
+        val footer=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL;setPadding(dp(8),dp(5),dp(8),dp(6))
+            background=gradient(0xFFFFFFFF.toInt(),0xFFE5EEFF.toInt(),20)
+            elevation=dp(6).toFloat()
         }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;clipChildren=false}
+        fun nav(title:String,symbol:String,active:Boolean=false,action:()->Unit){
+            val item=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isClickable=true;isFocusable=true;contentDescription=title;setOnClickListener{action()}}
+            item.addView(label(symbol,23f,if(active)0xFF1764DE.toInt() else 0xFF526B91.toInt(),true).apply{gravity=Gravity.CENTER})
+            item.addView(label(title,10f,if(active)0xFF1764DE.toInt() else 0xFF526B91.toInt(),true).apply{gravity=Gravity.CENTER})
+            bar.addView(item,LinearLayout.LayoutParams(0,dp(58),1f))
         }
-        val camera = Button(this).apply {
-            text = "▣  Scan"
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(0xFFFFFFFF.toInt())
-            background = gradient(0xFF3478F6.toInt(), 0xFF1764DE.toInt(), 28)
-            backgroundTintList = null
-            setOnClickListener { startDocumentScan() }
+        nav("Home","⌂",true){buildScreen()}
+        nav("Tools","▦"){showPdfTools()}
+        val scan=TextView(this).apply{
+            text="▣";textSize=29f;gravity=Gravity.CENTER;setTextColor(0xFFFFFFFF.toInt())
+            background=gradient(0xFF11B5FF.toInt(),0xFF0647D7.toInt(),30)
+            elevation=dp(6).toFloat();contentDescription="Scan document";isClickable=true;isFocusable=true
+            setOnClickListener{startDocumentScan()}
         }
-        val import = Button(this).apply {
-            text = "+  Import"
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(0xFFFFFFFF.toInt())
-            background = rounded(0xFF168BC5.toInt(), 28)
-            backgroundTintList = null
-            setOnClickListener { imagePicker.launch(arrayOf("image/*")) }
-        }
-        bar.addView(camera, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
-        bar.addView(import, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
-        bar.addView(Button(this).apply {
-            text = "♛ Plans"; isAllCaps = false; textSize = 12f
-            setTextColor(0xFFFFFFFF.toInt()); background = gradient(0xFF6546C8.toInt(), 0xFF4034A4.toInt(), 24); backgroundTintList = null
-            contentDescription = "Open Premium plans"; setOnClickListener { studioPremiumInfo() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(8) })
-        // Keep Scan and Import controls above the responsive horizontal Native Ad.
+        bar.addView(scan,LinearLayout.LayoutParams(dp(56),dp(56)).apply{setMargins(dp(6),0,dp(6),0)})
+        nav("Files","▱"){showAllDocumentsScreen()}
+        nav("Me","◉"){showAppDrawer()}
         footer.addView(bar)
         addNativeAdCard(footer)
         root.addView(footer)
