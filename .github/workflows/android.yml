@@ -20,15 +20,10 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-      - name: Render DocNexa launcher artwork
+      - name: Verify selected Doc Nexa launcher artwork
         run: |
-          if [ -s branding/docnexa-icon.png ]; then
-            cp branding/docnexa-icon.png app/src/main/res/drawable-nodpi/docnexa_icon_art.png
-          else
-            sudo apt-get update
-            sudo apt-get install -y librsvg2-bin
-            rsvg-convert -w 1024 -h 1024 branding/docnexa-icon.svg -o app/src/main/res/drawable-nodpi/docnexa_icon_art.png
-          fi
+          test -s app/src/main/res/drawable-nodpi/docnexa_selected_icon.webp
+          test "$(git hash-object app/src/main/res/drawable-nodpi/docnexa_selected_icon.webp)" = "784aea072d9b95c90113327470b2ea6b1a7db1ab"
       - name: Verify release signing configuration
         if: github.event_name != 'pull_request'
         run: |
