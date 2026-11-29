@@ -2875,7 +2875,7 @@ class MainActivity : AppCompatActivity() {
     private fun showPrivacyPolicy() {
         val policy = """
             DOCNEXA – PRIVACY POLICY
-            Last updated: 28 November 2026
+            Last updated: 29 November 2026
 
             1. Account information
             Supabase processes your email address, account ID, authentication credentials and session tokens to provide sign-in, verification, password recovery, cloud sync and account deletion. DocNexa does not store your password in readable form.
@@ -2885,17 +2885,21 @@ class MainActivity : AppCompatActivity() {
 
             Internet access is required to use the app. Local processing can still take place on-device; an internet connection does not mean your files are uploaded. Optional App Lock uses Android biometric authentication or device credentials, which DocNexa does not collect or store. When enabled, screenshots are blocked in DocNexa windows.
 
+            Secure Doc Locker is a separate local vault using AES-256-GCM and Android Keystore device authentication. Imported copies are encrypted, including their names, and are not included in cloud sync. Original files are not removed. Export creates an unencrypted copy outside the vault. Clearing app data, uninstalling, or losing the encryption key may permanently prevent recovery. DocNexa is not an official government DigiLocker service.
+
             3. Optional Cloud Sync
             When you sign in and choose Cloud Sync, PDFs are uploaded to a private Supabase Storage bucket in a folder associated with your account ID. Signing out does not delete cloud files. In-app account deletion removes your DocNexa cloud account and its synced PDFs when the deletion service succeeds. Local files and copies exported elsewhere remain on your device.
 
             4. AI features
-            When you choose an AI document feature, extracted document text and the task/prompt are sent over HTTPS to DocNexa's Supabase-hosted AI service for processing. Do not submit sensitive information unless you are comfortable with this processing. AI results can be inaccurate.
+            When you choose an AI document feature, extracted document text and the task/prompt are sent over HTTPS to DocNexa's Supabase-hosted AI service and its OpenAI processing provider. Do not submit sensitive information unless you are comfortable with this processing. AI results can be inaccurate.
 
             5. Analytics and diagnostics
             The app uses Firebase Analytics for app usage events, Crashlytics for crash diagnostics, Firebase Performance Monitoring for performance data, Remote Config for app settings/announcements, and Firebase Cloud Messaging for service announcements. These services may process app/device identifiers, app and device information, diagnostic data and notification tokens.
 
             6. Advertising
             DocNexa contains Google Mobile Ads, including native ads. Google and its advertising partners may process device identifiers, IP-derived approximate location, ad interactions and advertising information to deliver, measure and protect ads, subject to device settings and Google's policies.
+
+            Optional subscriptions use Google Play Billing. Purchase tokens and account identifiers are sent to our verification service. Manage or cancel subscriptions in Google Play. Google Drive exports are optional and remain in your Google account until you remove them.
 
             7. Sharing, retention and deletion
             The app does not share a document with another person unless you choose an export/share action. Local files remain until you delete them, clear app data or uninstall the app. Exported copies may remain in other apps or folders. Cloud files remain until deleted through account features or account deletion. Service providers may retain diagnostics and advertising data under their own policies.
@@ -2935,6 +2939,7 @@ class MainActivity : AppCompatActivity() {
             • Do not use the app to store or share unlawful, harmful or unauthorised material.
             • PDF conversion, OCR and scanning results may contain errors; review important information before relying on it.
             • DocNexa requires a validated internet connection. Optional cloud features depend on the configured third-party service and its availability.
+            • Doc Locker is a local encrypted vault, not government DigiLocker. Keep a separate backup before deleting your account, clearing app data, uninstalling, or changing device security. Exported copies are not encrypted by the vault.
             • Features may change as the app is updated.
 
             By using DocNexa, you agree to use it responsibly and understand these limitations.
@@ -3927,10 +3932,11 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Delete DocNexa account permanently?")
             .setMessage(
                 "This permanently deletes your DocNexa Cloud account and PDFs synced to DocNexa Cloud. " +
-                    "PDFs saved locally on this phone will not be deleted. This action cannot be undone."
+                    "Local files and Locker copies are not deleted automatically; they may become inaccessible after account deletion. Export anything you want to keep first. Cancel any active Google Play subscription separately. This action cannot be undone."
             )
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue") { _, _ ->
+                val owner = signedInUserId()
                 val token = cloudToken()
                 if (token.isBlank()) {
                     Toast.makeText(this, "Please sign in again before deleting your account.", Toast.LENGTH_LONG).show()
@@ -3941,7 +3947,12 @@ class MainActivity : AppCompatActivity() {
                     try {
                         SupabaseCloud.deleteAccount(token)
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed) {
+                            if (!isFinishing && !isDestroyed && owner == signedInUserId()) {
+                                closeLocker()
+                                clearPremiumVerification(); billingCheckGeneration++
+                                pendingDocumentNotification = null
+                                pendingDocumentUri = null
+                                androidx.core.app.NotificationManagerCompat.from(this).cancel(2101)
                                 prefs.edit()
                                     .remove("cloud_access_token")
                                     .remove("cloud_refresh_token")
@@ -7811,7 +7822,7 @@ class MainActivity : AppCompatActivity() {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
         }
         appDialog().setTitle(title)
-            .setMessage("Choose a PDF on the next screen. Text from that PDF will be sent to the AI service for processing.")
+            .setMessage("Choose a PDF on the next screen. Its extracted text and your prompt will be sent to DocNexa’s server and OpenAI for processing. Avoid sensitive documents unless you agree to this transfer.")
             .setView(field)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Choose PDF") { _, _ ->
@@ -7834,7 +7845,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun runAiForPdf(uri: Uri, task: String, prompt: String) {
-        if (cloudToken().isBlank()) {
+        val owner = signedInUserId()
+        val token = cloudToken()
+        if (token.isBlank()) {
             Toast.makeText(this, "Your DocNexa session has expired. Please sign in again.", Toast.LENGTH_LONG).show()
             showCloudLoginDialog()
             return
@@ -7856,10 +7869,12 @@ class MainActivity : AppCompatActivity() {
                 if (extracted.length > 30000) {
                     throw IllegalStateException("This PDF contains too much text for the current AI request. Please split it into smaller PDFs and try again.")
                 }
-                val answer = SupabaseCloud.generateAi(cloudToken(), task, prompt, extracted)
+                check(owner == signedInUserId()) { "Account changed. Please reopen the AI tool." }
+                val answer = SupabaseCloud.generateAi(token, task, prompt, extracted)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         progress.dismiss()
+                        if(owner != signedInUserId()) return@runOnUiThread
                         val title = when (task) {
                             "summary" -> "DocNexa AI • PDF Summary"
                             "ask" -> "DocNexa AI • Ask PDF"
