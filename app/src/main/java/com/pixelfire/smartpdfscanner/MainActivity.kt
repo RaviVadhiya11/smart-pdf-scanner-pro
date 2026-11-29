@@ -7186,9 +7186,9 @@ class MainActivity : AppCompatActivity() {
         listOf("100 KB" to (false to "100"),"500 KB" to (false to "500"),"1 MB" to (true to "1"),"2 MB" to (true to "2")).forEach{(name,preset)->
             presets.addView(nativeButton(this,ButtonRole.Secondary).apply{
                 text=name;setOnClickListener{units.check(if(preset.first)mb.id else kb.id);field.setText(preset.second)}
-            },LinearLayout.LayoutParams(0,-2,1f))
+            },LinearLayout.LayoutParams(-2,-2))
         }
-        panel.addView(presets)
+        panel.addView(HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(presets)})
         val keep=android.widget.CheckBox(this).apply{text="Preserve dimensions when possible";isChecked=true;minimumHeight=dp(48)}
         panel.addView(keep)
         val description=label("20 KB – 20 MB. The target is a maximum, not an exact size. JPG replaces transparent areas with white. Original image is unchanged.",12f,0xFF52698A.toInt())
