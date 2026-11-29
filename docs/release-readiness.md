@@ -2,6 +2,10 @@
 
 Status: release candidate, not approved or published. CI verifies unit tests, lint, signed APK/AAB and release APK 16 KiB ZIP/ELF alignment. Play Console's AAB compatibility report and a 16 KiB device test are still required.
 
+## 29 November 2026 audit
+
+Commit `918dd1724473fe4979a5da8fbe86b45de28f9126` passed unit tests, debug/release lint, signed APK/AAB and APK native alignment (Actions run 46217628699). The subsequent policy/account-isolation patch requires a fresh successful build. Verify Trash/Restore/permanent delete for PDF and Office/image files, folder moves and existing-file upgrades. Verify Secure Doc Locker import, export warning, authentication cancellation, 55-second timeout, background lock, cross-account isolation, screenshots, key invalidation and local data loss warning. The locker is not official DigiLocker. Verify AI provider disclosures and applicable AI reporting, safety and labeling requirements before enabling AI in production. The actual Play Console declarations and live backend settings are not verified.
+
 ## Phase 5 regression verification
 Build #370 passed GitHub's unit tests, debug/release lint, signed APK/AAB build and APK native alignment. This is build evidence, not device or live-service evidence. The subsequent regression patch requires its own successful CI run.
 
