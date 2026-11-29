@@ -848,14 +848,14 @@ class MainActivity : AppCompatActivity() {
     private fun nativeButton(context: android.content.Context, role: ButtonRole = ButtonRole.Secondary): Button {
         val foreground = when(role) {
             ButtonRole.Primary -> 0xFFFFFFFF.toInt()
-            ButtonRole.Secondary -> 0xFF174C94.toInt()
+            ButtonRole.Secondary -> 0xFF483297.toInt()
             ButtonRole.Premium -> 0xFF5936AA.toInt()
             ButtonRole.Danger -> 0xFFB42336.toInt()
         }
         val disabled = intArrayOf(-android.R.attr.state_enabled)
         val normal = when(role) {
-            ButtonRole.Primary -> gradient(0xFF3478F6.toInt(),0xFF1556BE.toInt(),12)
-            ButtonRole.Secondary -> rounded(0xFFF0F5FF.toInt(),12,0xFFD4E3F7.toInt())
+            ButtonRole.Primary -> dialogBlueAction(16)
+            ButtonRole.Secondary -> glassCard(16)
             ButtonRole.Premium -> rounded(0xFFF2EDFF.toInt(),12,0xFFD9C9F8.toInt())
             ButtonRole.Danger -> rounded(0xFFFFF1F2.toInt(),12,0xFFF2CDD3.toInt())
         }
@@ -983,13 +983,13 @@ class MainActivity : AppCompatActivity() {
         }
     }.apply{importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
 
-    /** Design 2: shared light-blue surfaces for app-owned dialogs. */
+    /** Design 3: shared lavender glass surfaces for app-owned dialogs. */
     private fun dialogBlueAction(radius:Int=22):GradientDrawable=
-        GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF028BE9.toInt(),0xFF075BD9.toInt(),0xFF08338E.toInt())).apply{
-            cornerRadius=dp(radius).toFloat();setStroke(dp(1),0xFF419EF5.toInt())
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF8772F4.toInt(),0xFF6351DF.toInt(),0xFF4431A8.toInt())).apply{
+            cornerRadius=dp(radius).toFloat();setStroke(dp(1),0xFFB3A1FF.toInt())
         }
-    private fun dialogLightSurface(radius:Int=20,stroke:Int=0xFFC9DBF6.toInt()):GradientDrawable=
-        GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFFF9FBFF.toInt(),0xFFEAF2FF.toInt(),0xFFDDEBFF.toInt())).apply{
+    private fun dialogLightSurface(radius:Int=20,stroke:Int=0xFFD8CEF3.toInt()):GradientDrawable=
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFFFCFAFF.toInt(),0xFFF0EBFF.toInt(),0xFFE5DDF9.toInt())).apply{
             cornerRadius=dp(radius).toFloat();setStroke(dp(1),stroke)
         }
     private fun popupOptionCard(symbol:String,title:String,subtitle:String="",primary:Boolean=false,action:(()->Unit)?=null):LinearLayout {
@@ -1103,11 +1103,11 @@ class MainActivity : AppCompatActivity() {
                                 setDimAmount(0f)
                             } else {
                                 setLayout(minOf(dp(560), (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(1))), attributes.height)
-                                setDimAmount(0.58f)
+                                setDimAmount(0.44f)
                             }
                             setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                             setBackgroundDrawable(if (fullScreen) android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt())
-                                else dialogLightSurface(28,0xFFC2D7FA.toInt()))
+                                else dialogLightSurface(28,0xFFD4C5F4.toInt()))
                         }
                         // Decorate the existing native title rather than replacing it. This preserves
                         // accessibility, custom titles, dynamic titles, native list and form callbacks.
@@ -1144,7 +1144,7 @@ class MainActivity : AppCompatActivity() {
                                 node.setPadding(dp(14), dp(12), dp(14), dp(12))
                                 node.minimumHeight = dp(48)
                                 val inputSurface = android.graphics.drawable.StateListDrawable().apply {
-                                    addState(intArrayOf(android.R.attr.state_focused),rounded(0xFFFFFFFF.toInt(),16,0xFF0758DA.toInt()))
+                                    addState(intArrayOf(android.R.attr.state_focused),rounded(0xFFFFFFFF.toInt(),16,0xFF6544DF.toInt()))
                                     addState(intArrayOf(),dialogLightSurface(16))
                                 }
                                 node.background = inputSurface
@@ -1184,14 +1184,14 @@ class MainActivity : AppCompatActivity() {
                                 val actionText=text.toString().trim().lowercase(Locale.ROOT)
                                 val destructive=actionText=="delete"||actionText.startsWith("delete ")||actionText=="sign out"||actionText=="remove"||actionText=="discard"||actionText=="empty trash"
                                 val disabled = intArrayOf(-android.R.attr.state_enabled)
-                                val foreground=if(primary)0xFFFFFFFF.toInt() else if(destructive)0xFFB42336.toInt() else 0xFF174C94.toInt()
+                                val foreground=if(primary)0xFFFFFFFF.toInt() else if(destructive)0xFFB42336.toInt() else 0xFF483297.toInt()
                                 setTextColor(android.content.res.ColorStateList(
                                     arrayOf(disabled, intArrayOf()), intArrayOf(0xFF66758A.toInt(), foreground)))
                                 val surface = android.graphics.drawable.StateListDrawable().apply {
                                     addState(disabled, rounded(0xFFE8EDF5.toInt(), 20))
                                     addState(intArrayOf(), if (destructive && primary) gradient(0xFFC93649.toInt(),0xFF9F2034.toInt(),20) else if (primary) dialogBlueAction(22)
                                         else if(destructive)rounded(0xFFFFF1F2.toInt(),20,0xFFF2CDD3.toInt())
-                                        else rounded(0xFFFFFFFF.toInt(), 20, 0xFFC5D6EE.toInt()))
+                                        else glassCard(20))
                                 }
                                 backgroundTintList = null
                                 background = android.graphics.drawable.RippleDrawable(
@@ -1418,6 +1418,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    // Design 3: lightweight frosted surfaces. Keep document pixels and preview canvases untouched.
+    private fun glassPage(): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFFF1EDFF.toInt(),0xFFE5E6FC.toInt(),0xFFF3DFF8.toInt()))
+    private fun glassCard(radius: Int = 18): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFFFFFFFF.toInt(),0xFFF3EEFF.toInt(),0xFFE8E6FC.toInt())).apply {
+            cornerRadius=dp(radius).toFloat(); setStroke(dp(1),0xFFD8CEF3.toInt())
+        }
+    private fun glassHeader(radius: Int = 18): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF6352DB.toInt(),0xFF4431A8.toInt(),0xFF28205F.toInt())).apply {
+            cornerRadius=dp(radius).toFloat()
+        }
+
     private fun rounded(color: Int, radius: Int, stroke: Int = 0): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)
@@ -1447,7 +1459,7 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(15), dp(12), dp(13))
-            background = rounded(0xFFFFFFFF.toInt(), 18, 0xFFE5EAF2.toInt())
+            background = glassCard(18)
             elevation = dp(2).toFloat()
             isClickable = true
             isFocusable = true
@@ -1459,7 +1471,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(accent)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            background = rounded(0xFFEAF2FF.toInt(), 13)
+            background = dialogLightSurface(13)
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(44))
         }
         card.addView(icon)
@@ -2002,13 +2014,13 @@ class MainActivity : AppCompatActivity() {
     private fun showAllDocumentsScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF5F8FF.toInt())
+            background=glassPage()
         }
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = gradient(0xFF073B91.toInt(), 0xFF06245F.toInt(), 16)
+            background = glassHeader(16)
         }
         top.addView(label("‹", 32f, 0xFFFFFFFF.toInt()).apply {
             setPadding(dp(8), 0, dp(18), 0)
@@ -2621,7 +2633,7 @@ class MainActivity : AppCompatActivity() {
         val hero=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(14),dp(14),dp(14),dp(14))
-            background=gradient(0xFF103F91.toInt(),0xFF071E50.toInt(),18)
+            background=glassHeader(18)
         }
         val top=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
         top.addView(label("DOCNEXA  •  WORKSPACE",10f,0xFFC1D7FF.toInt(),true),LinearLayout.LayoutParams(0,-2,1f))
@@ -3083,22 +3095,22 @@ class MainActivity : AppCompatActivity() {
         var signupMode = startWithSignup
         val ink=0xFF142C54.toInt()
         val muted=0xFF52698A.toInt()
-        val blue=0xFF0758DA.toInt()
+        val blue=0xFF6544DF.toInt()
         val white=0xFFFFFFFF.toInt()
         fun primary(radius:Int):GradientDrawable=GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF028BE9.toInt(),0xFF075BD9.toInt(),0xFF08338E.toInt())).apply{cornerRadius=dp(radius).toFloat();setStroke(dp(1),0xFF419EF5.toInt())}
+            intArrayOf(0xFF8772F4.toInt(),0xFF6351DF.toInt(),0xFF4431A8.toInt())).apply{cornerRadius=dp(radius).toFloat();setStroke(dp(1),0xFFB3A1FF.toInt())}
         fun fieldBg(focused:Boolean=false)=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFFF7FAFF.toInt(),0xFFEAF2FF.toInt())).apply{
+            intArrayOf(0xFFFCFAFF.toInt(),0xFFF0EBFF.toInt())).apply{
             cornerRadius=dp(16).toFloat();setStroke(dp(if(focused)2 else 1),if(focused)blue else 0xFFC5D6EE.toInt())
         }
         val shell=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;setPadding(dp(2),dp(2),dp(2),dp(3))
-            background=rounded(0xFFE0EDFF.toInt(),30,0xFFC2D7FA.toInt());elevation=dp(14).toFloat()
+            background=rounded(0xFFE5DDF9.toInt(),30,0xFFD4C5F4.toInt());elevation=dp(14).toFloat()
         }
         val panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(9),dp(17),dp(16))
             background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFFE2EEFF.toInt(),0xFFF9FBFF.toInt(),0xFFF1F6FF.toInt())).apply{cornerRadius=dp(28).toFloat()}
+                intArrayOf(0xFFE5DDF9.toInt(),0xFFFCFAFF.toInt(),0xFFF0EBFF.toInt())).apply{cornerRadius=dp(28).toFloat()}
         }
         shell.addView(panel,LinearLayout.LayoutParams(-1,-1))
         val scroll=ScrollView(this).apply{isFillViewport=true;isVerticalScrollBarEnabled=false}
@@ -3107,7 +3119,7 @@ class MainActivity : AppCompatActivity() {
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
             setPadding(dp(10),dp(4),dp(10),dp(12))
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFFDAE9FF.toInt(),0xFFF7FAFF.toInt(),0xFFBFD9FF.toInt())).apply{cornerRadius=dp(22).toFloat()}
+                intArrayOf(0xFFE2D5FF.toInt(),0xFFFCFAFF.toInt(),0xFFC8C2F9.toInt())).apply{cornerRadius=dp(22).toFloat()}
         }
         val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         top.addView(label("DOCNEXA  •  SECURE ACCESS",10f,blue,true),LinearLayout.LayoutParams(0,-2,1f))
@@ -3131,7 +3143,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(subtitle);content.addView(gap(14))
         val tabs=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
-            background=rounded(0xFFE6EFFD.toInt(),25,0xFFC5D6F0.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
+            background=rounded(0xFFECE5FC.toInt(),25,0xFFD8CEF3.toInt());setPadding(dp(3),dp(3),dp(3),dp(3))
         }
         fun tabButton(value:String)=label(value,14f,ink,true).apply{gravity=Gravity.CENTER;isFocusable=true;minHeight=dp(48)}
         val loginTab=tabButton("Login");val signupTab=tabButton("Sign Up")
@@ -3452,13 +3464,13 @@ class MainActivity : AppCompatActivity() {
         val files = lockerDirectory().listFiles().orEmpty().filter { it.isFile && it.extension == "vault" }.sortedByDescending { it.lastModified() }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF4F7FC.toInt())
+            background=glassPage()
             isFocusableInTouchMode = true
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14),dp(12),dp(14),dp(12))
-            background = gradient(0xFF073B91.toInt(),0xFF10254C.toInt(),16)
+            background=glassHeader(16)
         }
         header.addView(label("‹",30f,white,true).apply {
             contentDescription="Back and lock"; setPadding(dp(8),dp(5),dp(14),dp(5)); setOnClickListener { closeLocker() }
@@ -3469,7 +3481,7 @@ class MainActivity : AppCompatActivity() {
         val body = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(14),dp(14),dp(24)) }
         val hero = LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18))
-            background=gradient(0xFF123B91.toInt(),0xFF2865D5.toInt(),22)
+            background=glassHeader(22)
         }
         hero.addView(label("DOCNEXA  •  PRIVATE VAULT",11f,0xFFDCEAFF.toInt(),true))
         hero.addView(gap(8)); hero.addView(label("Your secure document space",23f,white,true))
@@ -3520,7 +3532,7 @@ class MainActivity : AppCompatActivity() {
             found.forEach { item ->
                 val card = LinearLayout(this).apply {
                     orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
-                    setPadding(dp(12),dp(12),dp(12),dp(12)); background=rounded(white,16,0xFFDCE7FA.toInt())
+                    setPadding(dp(12),dp(12),dp(12),dp(12)); background=glassCard(16)
                     isClickable=true; isFocusable=true
                     setOnClickListener { openLockerEntry(item) }
                 }
@@ -4370,7 +4382,7 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            background=glassPage()
         }
         val scroll = ScrollView(this).apply { clipToPadding = false }
         val body = LinearLayout(this).apply {
@@ -4531,7 +4543,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(12), dp(12))
-            background = rounded(0xFFFFFFFF.toInt(), 13, 0xFFE5E7EB.toInt())
+            background = glassCard(16)
             elevation = dp(2).toFloat()
             val params = LinearLayout.LayoutParams(-1, dp(82))
             params.bottomMargin = dp(9)
@@ -4573,7 +4585,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(10), dp(10))
-            background = rounded(0xFFFFFFFF.toInt(), 13, 0xFFE5E7EB.toInt())
+            background = glassCard(16)
             elevation = dp(2).toFloat()
             val params = LinearLayout.LayoutParams(-1, dp(86))
             params.bottomMargin = dp(9)
@@ -5142,14 +5154,14 @@ class MainActivity : AppCompatActivity() {
         val muted = 0xFF718096.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            background=glassPage()
         }
 
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = gradient(0xFF073B91.toInt(), 0xFF06245F.toInt(), 18)
+            background = glassHeader(18)
             elevation = dp(3).toFloat()
         }
         val back = TextView(this).apply {
@@ -6028,10 +6040,10 @@ class MainActivity : AppCompatActivity() {
     private val studioZipPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files -> if(files.isNotEmpty()) studioZip(files) }
 
     private fun showImageStudio() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFFF4F7FC.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background=glassPage() }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(0xFF10254C.toInt())
+            setPadding(dp(12),dp(12),dp(12),dp(12)); background=glassHeader(16)
         }
         header.addView(label("‹",26f,android.graphics.Color.WHITE,true).apply {
             contentDescription="Back to Home"; setPadding(dp(10),dp(5),dp(18),dp(5)); setOnClickListener { buildScreen() }
@@ -6043,7 +6055,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(header)
         val body = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(14),dp(14),dp(24)) }
         val banner = LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); background=gradient(0xFF1764DE.toInt(),0xFF7541DF.toInt(),22)
+            orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); background=glassHeader(22)
         }
         banner.addView(label("ALL-IN-ONE IMAGE TOOLS",11f,0xFFE1E7FF.toInt(),true))
         banner.addView(gap(6)); banner.addView(label("Create. Convert. Enhance.",22f,android.graphics.Color.WHITE,true))
@@ -6878,14 +6890,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showInvoiceStudio(){
-        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(0xFFF4F7FC.toInt())}
-        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xFF10254C.toInt())}
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glassPage()}
+        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(14));background=glassHeader(16)}
         header.addView(label("‹",26f,android.graphics.Color.WHITE,true).apply{setPadding(dp(8),0,dp(16),0);contentDescription="Back to Home";setOnClickListener{buildScreen()}})
         header.addView(label("Bill / Invoice Maker",19f,android.graphics.Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
         header.addView(label("♛ PRO",12f,0xFFFFD66B.toInt(),true).apply{setOnClickListener{studioPremiumInfo()}})
         root.addView(header)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(20))}
-        val banner=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18));background=gradient(0xFF1756C8.toInt(),0xFF7541DF.toInt(),22)}
+        val banner=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18));background=glassHeader(22)}
         banner.addView(label("DOCNEXA • BUSINESS STUDIO",11f,0xFFE4E7FF.toInt(),true))
         banner.addView(gap(6));banner.addView(label("Create professional bills & invoices",22f,android.graphics.Color.WHITE,true))
         banner.addView(gap(5));banner.addView(label("Private on-device records • A4 PDF • Share and print",12f,0xFFE4E7FF.toInt()))
@@ -7238,7 +7250,7 @@ class MainActivity : AppCompatActivity() {
         catch(e:Exception){temp.delete();Toast.makeText(this,"Could not open preview",Toast.LENGTH_LONG).show();return}
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))}
         val amounts=InvoiceDocument.totals(draft)
-        val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));background=gradient(0xFF073B91.toInt(),0xFF06245F.toInt(),16)}
+        val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));background=glassHeader(16)}
         hero.addView(label(draft.kind+" • "+draft.number,12f,0xFFDCE8FF.toInt(),true));hero.addView(label("INR "+InvoiceDocument.format(amounts.total),22f,0xFFFFFFFF.toInt(),true))
         if(InvoiceDocument.paymentTracked(draft.kind))hero.addView(label(InvoiceDocument.paymentStatus(amounts.total,draft.paid)+" • Balance INR "+InvoiceDocument.format(amounts.total-draft.paid),12f,0xFFDCE8FF.toInt()))
         panel.addView(hero);panel.addView(gap(8))
@@ -7294,7 +7306,7 @@ class MainActivity : AppCompatActivity() {
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(12))}
         val hero=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(16),dp(16),dp(16))
-            background=gradient(0xFF073B91.toInt(),0xFF06245F.toInt(),18)
+            background=glassHeader(18)
         }
         hero.addView(label("✓  PDF SAVED SUCCESSFULLY",11f,0xFFB7F2CE.toInt(),true))
         hero.addView(gap(6));hero.addView(label(kind+" ready",23f,0xFFFFFFFF.toInt(),true))
@@ -9265,7 +9277,7 @@ class MainActivity : AppCompatActivity() {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = gradient(0xFF073B91.toInt(), 0xFF06245F.toInt(), 16)
+            background = glassHeader(16)
             setPadding(dp(12), dp(14), dp(12), dp(14))
         }
         val logo = FrameLayout(this).apply {
