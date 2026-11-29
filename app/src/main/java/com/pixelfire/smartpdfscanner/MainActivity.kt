@@ -1474,7 +1474,14 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("scanner_data", MODE_PRIVATE) }
     private val homeFolders = mutableListOf<String>()
     private var selectedFolder: String = "New Folder"
-    private val folderAssignments by lazy { java.util.Collections.synchronizedMap(prefs.getString(accountPrefKey("folder_assignments"), "")?.split("\\n")?.filter { it.contains("|") }?.associate { it.substringBefore("|") to it.substringAfter("|") }?.toMutableMap() ?: mutableMapOf()) }
+    private val assignmentMaps = mutableMapOf<String, MutableMap<String, String>>()
+    private val folderAssignments: MutableMap<String, String>
+        get() = synchronized(assignmentMaps) {
+            val key = accountPrefKey("folder_assignments")
+            assignmentMaps.getOrPut(key) {
+                java.util.Collections.synchronizedMap(prefs.getString(key, "")?.split("\\n")?.filter { it.contains("|") }?.associate { it.substringBefore("|") to it.substringAfter("|") }?.toMutableMap() ?: mutableMapOf<String, String>())
+            }
+        }
 
     private fun folderAssignmentSnapshot(): String = synchronized(folderAssignments) {
         folderAssignments.entries.joinToString("\\n") { "${it.key}|${it.value}" }
@@ -1560,7 +1567,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildScreen() {
         loadFolders()
-        selectedFolder = "New Folder"
+        if (selectedFolder !in homeFolders) selectedFolder = homeFolders.first()
         val bg = 0xFFF5F8FF.toInt()
         val navy = 0xFF172B4D.toInt()
         val blue = 0xFF3478F6.toInt()
@@ -4644,12 +4651,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun movePdfToFolder(uri: Uri) {
-        if (homeFolders.isEmpty()) loadFolders()
+        loadFolders()
         val folders = homeFolders.toTypedArray()
+        val owner = signedInUserId()
         appDialog().setTitle("Move to Folder").setPremiumItems(folders) { _, which ->
-            folderAssignments[uri.toString()] = folders[which]
-            prefs.edit().putString(accountPrefKey("folder_assignments"), folderAssignmentSnapshot()).apply()
-            Toast.makeText(this, "Moved to ${folders[which]}", Toast.LENGTH_SHORT).show()
+            if (owner != signedInUserId() || which !in folders.indices) return@setPremiumItems
+            val target = folders[which]
+            if (privateDocumentFile(uri)?.isFile != true || target !in homeFolders) {
+                Toast.makeText(this, "Document or folder is no longer available", Toast.LENGTH_LONG).show()
+                return@setPremiumItems
+            }
+            val key = uri.toString()
+            val previous = folderAssignments.put(key, target)
+            val saved = prefs.edit().putString(accountPrefKey("folder_assignments"), folderAssignmentSnapshot()).commit()
+            if (!saved) {
+                if (previous == null) folderAssignments.remove(key) else folderAssignments[key] = previous
+                Toast.makeText(this, "Could not move document. Please try again.", Toast.LENGTH_LONG).show()
+                return@setPremiumItems
+            }
+            selectedFolder = target
+            Toast.makeText(this, "Moved to ${target}", Toast.LENGTH_SHORT).show()
             buildScreen()
         }.setNegativeButton("Cancel", null).show()
     }
@@ -4751,7 +4772,7 @@ class MainActivity : AppCompatActivity() {
         appDialog().setTitle("Create folder").setView(field)
             .setPositiveButton("Create") { _, _ ->
                 val name = field.text.toString().trim()
-                if (name.isNotEmpty() && !homeFolders.contains(name)) {
+                if (name.isNotEmpty() && !name.contains("|") && !name.contains("\\n") && !homeFolders.contains(name)) {
                     homeFolders.add(name)
                     saveFolders()
                     buildScreen()
@@ -4765,7 +4786,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Save") { _, _ ->
                 val name = field.text.toString().trim()
                 val index = homeFolders.indexOf(oldName)
-                if (name.isNotEmpty() && index >= 0) {
+                if (name.isNotEmpty() && !name.contains("|") && !name.contains("\\n") && index >= 0 && (name == oldName || name !in homeFolders)) {
                     homeFolders[index] = name
                     saveFolders()
                     synchronized(folderAssignments) { folderAssignments.entries.filter { it.value == oldName }.forEach { folderAssignments[it.key] = name } }
