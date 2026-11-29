@@ -1,18 +1,18 @@
 <resources>
     <style name="AppThemeBase" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:statusBarColor">#F1EDFF</item>
-        <item name="android:navigationBarColor">#211B58</item>
+        <item name="android:statusBarColor">#FFF9F3</item>
+        <item name="android:navigationBarColor">#252321</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="colorPrimary">#6544DF</item>
-        <item name="colorSecondary">#7169CA</item>
+        <item name="colorPrimary">#B74A0B</item>
+        <item name="colorSecondary">#A65B32</item>
     </style>
     <style name="AppTheme" parent="AppThemeBase" />
     <style name="DocNexaDialogTheme" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="colorPrimary">#5941CF</item>
+        <item name="colorPrimary">#B74A0B</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSurface">#F5F0FF</item>
-        <item name="colorOnSurface">#211B58</item>
+        <item name="colorSurface">#FFF5EA</item>
+        <item name="colorOnSurface">#252321</item>
         <item name="colorOnSurfaceVariant">#52627A</item>
         <item name="shapeAppearanceOverlay">@style/DocNexaDialogShape</item>
         <item name="materialAlertDialogTitleTextStyle">@style/DocNexaDialogTitle</item>
@@ -26,28 +26,28 @@
     </style>
     <style name="DocNexaDialogTitle" parent="MaterialAlertDialog.Material3.Title.Text">
         <item name="android:textSize">20sp</item>
-        <item name="android:textColor">#211B58</item>
+        <item name="android:textColor">#252321</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:letterSpacing">0.005</item>
     </style>
     <style name="DocNexaDialogAction" parent="Widget.Material3.Button.TextButton.Dialog">
-        <item name="backgroundTint">#5941CF</item>
+        <item name="backgroundTint">#B74A0B</item>
         <item name="android:textColor">@color/dialog_action_text</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:minHeight">48dp</item>
         <item name="cornerRadius">22dp</item>
     </style>
     <style name="DocNexaDialogSecondaryAction" parent="Widget.Material3.Button.TextButton.Dialog">
-        <item name="android:textColor">#5941CF</item>
+        <item name="android:textColor">#B74A0B</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:minHeight">48dp</item>
     </style>
     <style name="DocNexaPopupMenuTheme" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">#5941CF</item>
-        <item name="colorSurface">#F5F0FF</item>
-        <item name="colorOnSurface">#211B58</item>
-        <item name="android:colorAccent">#5941CF</item>
-        <item name="android:textColorPrimary">#211B58</item>
+        <item name="colorPrimary">#B74A0B</item>
+        <item name="colorSurface">#FFF5EA</item>
+        <item name="colorOnSurface">#252321</item>
+        <item name="android:colorAccent">#B74A0B</item>
+        <item name="android:textColorPrimary">#252321</item>
         <item name="android:popupMenuStyle">@style/DocNexaNativePopupMenu</item>
     </style>
     <style name="DocNexaNativePopupMenu" parent="android:Widget.Material.Light.PopupMenu">
