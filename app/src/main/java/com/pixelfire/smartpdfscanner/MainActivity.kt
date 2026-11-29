@@ -354,18 +354,17 @@ class MainActivity : AppCompatActivity() {
         return folder
     }
     private fun privateDocumentUri(file: java.io.File): Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+    // FileProvider URI uses the configured root NAME, not the disk folder path.
     private fun privateDocumentFile(uri: Uri): java.io.File? {
-        if (uri.authority != "$packageName.fileprovider") return null
+        if (uri.scheme != "content" || uri.authority != "$packageName.fileprovider") return null
         val segments = uri.pathSegments
-        val accountIndex = segments.indexOf("accounts")
-        if (accountIndex < 0 || accountIndex + 2 != segments.lastIndex) return null
-        val uriAccount = segments[accountIndex + 1]
         val currentAccount = signedInUserId().replace(Regex("[^A-Za-z0-9_-]"), "_")
-        if (uriAccount != currentAccount) return null
-        val name = segments.lastOrNull() ?: return null
+        if (segments.size != 3 || segments[0] != "account_documents" || segments[1] != currentAccount) return null
+        val name = segments[2]
+        if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\\\')) return null
         val directory = privateDocumentsDir()
         return java.io.File(directory, name).takeIf {
-            it.isFile && runCatching { it.canonicalFile.parentFile == directory.canonicalFile }.getOrDefault(false)
+            it.isFile && runCatching { it.canonicalFile.parentFile == directory.canonicalFile && privateDocumentUri(it) == uri }.getOrDefault(false)
         }
     }
     private fun saveBytesPrivately(bytes: ByteArray, name: String): Uri? {
@@ -2405,26 +2404,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun moveToTrash(uri: Uri) {
-        val set = (prefs.getStringSet("trash_uris", emptySet()) ?: emptySet()).toMutableSet()
-        set.add(uri.toString())
-        prefs.edit().putStringSet("trash_uris", set).apply()
+        val file = privateDocumentFile(uri)
+        if (file == null) {
+            Toast.makeText(this, "Only documents saved inside DocNexa can be moved to Trash.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val canonical = privateDocumentUri(file)
+        val set = prefs.getStringSet("trash_uris", emptySet()).orEmpty().toMutableSet()
+        set.add(canonical.toString())
+        if (!prefs.edit().putStringSet("trash_uris", set).commit()) {
+            Toast.makeText(this, "Could not move document to Trash.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (lastPdf == canonical) lastPdf = null
         Toast.makeText(this, "Moved to Trash", Toast.LENGTH_SHORT).show()
         buildScreen()
+        showTrashScreen()
     }
 
     private fun showTrashScreen() {
         val owner = signedInUserId()
-        val trashed = prefs.getStringSet("trash_uris", emptySet()).orEmpty().toList().filter { raw ->
-            val uri = Uri.parse(raw)
-            // Never expose another account's private FileProvider documents.
-            if (uri.authority != "$packageName.fileprovider") true
-            else {
-                val parts = uri.pathSegments
-                val index = parts.indexOf("accounts")
-                index >= 0 && index + 2 == parts.lastIndex &&
-                    parts[index + 1] == owner.replace(Regex("[^A-Za-z0-9_-]"), "_")
-            }
-        }
+        val trashed = prefs.getStringSet("trash_uris", emptySet()).orEmpty().filter { raw ->
+            privateDocumentFile(Uri.parse(raw)) != null
+        }.sortedByDescending { privateDocumentFile(Uri.parse(it))?.lastModified() ?: 0L }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(12))
@@ -2457,11 +2459,11 @@ class MainActivity : AppCompatActivity() {
         val dialog = appDialog().setTitle("Trash").setView(toolDialogScroll(panel,0.73f))
             .setPositiveButton("Close",null).create()
         fun currentEntry(raw:String):Boolean =
-            owner == signedInUserId() && prefs.getStringSet("trash_uris",emptySet()).orEmpty().contains(raw)
-        fun removeEntry(raw:String) {
+            owner == signedInUserId() && privateDocumentFile(Uri.parse(raw)) != null && prefs.getStringSet("trash_uris",emptySet()).orEmpty().contains(raw)
+        fun removeEntry(raw:String):Boolean {
             val entries = prefs.getStringSet("trash_uris",emptySet()).orEmpty().toMutableSet()
             entries.remove(raw)
-            prefs.edit().putStringSet("trash_uris",entries).apply()
+            return prefs.edit().putStringSet("trash_uris",entries).commit()
         }
         fun refreshAfterAction(message:String) {
             Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
@@ -2529,8 +2531,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 action("Restore",ButtonRole.Secondary){
                     if(currentEntry(raw)){
-                        removeEntry(raw)
-                        refreshAfterAction("Document restored")
+                        if(removeEntry(raw)) refreshAfterAction("Document restored")
+                        else Toast.makeText(this,"Could not restore document",Toast.LENGTH_LONG).show()
                     }
                 }
                 action("Delete permanently",ButtonRole.Danger){
@@ -2540,11 +2542,12 @@ class MainActivity : AppCompatActivity() {
                         .setPositiveButton("Delete"){_,_->
                             if(currentEntry(raw)){
                                 val removed=runCatching{
-                                    if(target.authority=="$packageName.fileprovider") privateDocumentFile(target)?.delete()==true
-                                    else contentResolver.delete(target,null,null)>0
+                                    privateDocumentFile(target)?.delete()==true
                                 }.getOrDefault(false)
                                 if(removed){
                                     removeEntry(raw)
+                                    folderAssignments.remove(raw)
+                                    prefs.edit().putString(accountPrefKey("folder_assignments"),folderAssignmentSnapshot()).apply()
                                     refreshAfterAction("Deleted permanently")
                                 }else Toast.makeText(this@MainActivity,"Could not delete the file. Trash entry retained.",Toast.LENGTH_LONG).show()
                             }
@@ -3987,8 +3990,7 @@ class MainActivity : AppCompatActivity() {
         val files=getSavedPdfs().mapNotNull{(_,uri)->privateDocumentFile(uri)}
         // Keep trashed names out of restore as well. Trash remains locally recoverable.
         val trashed=prefs.getStringSet("trash_uris",emptySet()).orEmpty().mapNotNull{raw->
-            val u=Uri.parse(raw);val p=u.pathSegments;val i=p.indexOf("accounts")
-            if(u.authority=="$packageName.fileprovider"&&i>=0&&i+2==p.lastIndex&&p[i+1]==owner.replace(Regex("[^A-Za-z0-9_-]"),"_"))p.last() else null
+            privateDocumentFile(Uri.parse(raw))?.name
         }.toSet()
         val cancelled=AtomicBoolean(false)
         val progress=appDialog().setTitle("Cloud backup & restore").setMessage("Checking cloud inventory…").setCancelable(false)
@@ -4611,6 +4613,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDocumentActions(name: String, uri: Uri) {
+        var actionsDialog: AlertDialog? = null
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(6), dp(14), dp(8))
@@ -4664,7 +4667,7 @@ class MainActivity : AppCompatActivity() {
         action("Page Collage", "Arrange 2 or 4 pages per sheet", "▦") { showPageCollage(uri) }
         action("Split PDF", "Extract selected pages into a new PDF", "↔") { splitPdfFile(uri) }
         action("Rotate pages", "Rotate all or selected pages", "⟳") { rotatePdfPages(uri) }
-        action("Move to Folder", "Organize this document", "▰") { movePdfToFolder(uri) }
+        action("Move to Folder", "Organize this document", "▰") { actionsDialog?.dismiss(); movePdfToFolder(uri) }
         action("Rename PDF", "Change the document filename", "Aa") { renamePdfDocument(uri, name) }
         action("Copy PDF", "Create another copy inside DocNexa", "▣") { copyPdfDocument(uri) }
         action("Tags and notes", "Add searchable labels or a date note", "⌑") {
@@ -4685,10 +4688,10 @@ class MainActivity : AppCompatActivity() {
             appDialog().setTitle("Move to Trash?")
                 .setMessage("This PDF will be moved to DocNexa Trash. You can restore it later.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Move to Trash") { _, _ -> moveToTrash(uri) }.show()
+                .setPositiveButton("Move to Trash") { _, _ -> actionsDialog?.dismiss(); moveToTrash(uri) }.show()
         }
 
-        showPremiumDialog(appDialog().setTitle(name).setView(scroll)
+        actionsDialog = showPremiumDialog(appDialog().setTitle(name).setView(scroll)
             .setNegativeButton("Close", null))
     }
 
@@ -12551,6 +12554,10 @@ class MainActivity : AppCompatActivity() {
             val local=privateDocumentFile(uri)
             if(local==null)actions.add("Save inside DocNexa" to {saveViewerLocal(uri,name)})
             if(local!=null){
+                actions.add("Move to Trash" to {
+                    appDialog().setTitle("Move to Trash?").setMessage("Move this local document to Trash. You can restore it later.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Move to Trash"){_,_-> if(valid()){ dialog.dismiss(); moveToTrash(uri) }}.show()
+                })
                 val key=accountPrefKey("viewer_favourites")
                 val stars=(prefs.getStringSet(key,emptySet())?:emptySet()).toMutableSet()
                 actions.add((if(stars.contains(local.name))"Remove from favourites" else "Add to favourites") to {
