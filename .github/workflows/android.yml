@@ -22,9 +22,13 @@ jobs:
         uses: actions/checkout@v4
       - name: Render DocNexa launcher artwork
         run: |
-          sudo apt-get update
-          sudo apt-get install -y librsvg2-bin
-          rsvg-convert -w 1024 -h 1024 branding/docnexa-icon.svg -o app/src/main/res/drawable-nodpi/docnexa_icon_art.png
+          if [ -s branding/docnexa-icon.png ]; then
+            cp branding/docnexa-icon.png app/src/main/res/drawable-nodpi/docnexa_icon_art.png
+          else
+            sudo apt-get update
+            sudo apt-get install -y librsvg2-bin
+            rsvg-convert -w 1024 -h 1024 branding/docnexa-icon.svg -o app/src/main/res/drawable-nodpi/docnexa_icon_art.png
+          fi
       - name: Verify release signing configuration
         if: github.event_name != 'pull_request'
         run: |
