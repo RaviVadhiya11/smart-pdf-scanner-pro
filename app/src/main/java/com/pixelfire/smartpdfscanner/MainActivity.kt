@@ -1734,9 +1734,11 @@ class MainActivity : AppCompatActivity() {
 
         // One compact horizontal quick-access strip combines navigation and top tools.
         val quickAccessScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = true
+            isScrollbarFadingEnabled = true
+            contentDescription = "Quick access shortcuts. Swipe horizontally for more tools."
             clipToPadding = false
-            background = rounded(0xFFFFFFFF.toInt(), 14)
+            background = royalCard(16)
             elevation = dp(1).toFloat()
             setPadding(dp(5), dp(4), dp(5), dp(4))
         }
@@ -1747,12 +1749,13 @@ class MainActivity : AppCompatActivity() {
         fun quickItem(title: String, selected: Boolean = false, action: () -> Unit) {
             val chip = TextView(this).apply {
                 text = title
-                textSize = 11f
+                textSize = 12f
                 gravity = Gravity.CENTER
                 typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
                 setTextColor(if (selected) blue else muted)
                 background = if (selected) rounded(0xFFEAF2FF.toInt(), 10) else null
-                setPadding(dp(11), dp(12), dp(11), dp(12))
+                minimumHeight = dp(48)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { action() }
@@ -1770,7 +1773,10 @@ class MainActivity : AppCompatActivity() {
         quickItem("▣ Doc Locker") { openLocker() }
         quickItem("▤ Trash") { showTrashScreen() }
         quickAccessScroll.addView(quickAccess)
-        // Extended quick access is placed below the primary tool grid.
+        // Keep all shortcuts fixed directly below the header, above the scrolling dashboard.
+        root.addView(quickAccessScroll, LinearLayout.LayoutParams(-1,-2).apply {
+            leftMargin=dp(8);rightMargin=dp(8);bottomMargin=dp(8)
+        })
 
         // Premium scan hero: compact copy, custom scanner artwork and clear primary action.
         val hero = LinearLayout(this).apply {
@@ -1917,7 +1923,6 @@ class MainActivity : AppCompatActivity() {
         else recentDocs.take(3).forEach{content.addView(documentCard(it.first,it.second))}
         content.addView(gap(12))
 
-        content.addView(quickAccessScroll); content.addView(gap(12))
         content.addView(toolCard("Import File", "Open PDF and other documents", "⇧", 0xFF2563EB.toInt()) { showImportFileHub() })
         content.addView(gap(10))
         content.addView(toolCard("Image Studio", "Convert • Resize • Remove BG • Upscale", "▧", 0xFF6546C8.toInt()) { showImageStudio() })
@@ -6344,16 +6349,44 @@ class MainActivity : AppCompatActivity() {
 
     private fun studioPremiumInfo(feature: String = "") {
         premiumDialog?.dismiss()
-        val panel = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(8),dp(14),dp(14)) }
-        val hero = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=dialogLightSurface(22) }
-        hero.addView(label("♛ DOCNEXA PREMIUM",12f,0xFF0758DA.toInt(),true))
-        hero.addView(gap(5))
-        hero.addView(label(if(hasVerifiedPremium()) "Premium membership active" else "Unlock your full workspace",22f,0xFF142C54.toInt(),true))
-        hero.addView(gap(5))
-        hero.addView(label("Ad-free documents • Advanced tools • 4K and 8K export",12f,0xFF52698A.toInt()))
-        if(feature.isNotBlank()) hero.addView(label("$feature requires Premium",13f,0xFF5936AA.toInt(),true))
-        panel.addView(hero); panel.addView(gap(12))
-        fun section(title:String){panel.addView(label(title,14f,0xFF172B4D.toInt(),true));panel.addView(gap(6))}
+        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=royalPage() }
+        val toolbar=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(10),dp(8),dp(12),dp(8));background=royalHeader(0)
+        }
+        toolbar.addView(label("‹",30f,0xFFFFFFFF.toInt(),true).apply {
+            gravity=Gravity.CENTER;minimumHeight=dp(48);minimumWidth=dp(48)
+            contentDescription="Close membership";isClickable=true;isFocusable=true
+            setOnClickListener{premiumDialog?.dismiss()}
+        })
+        val toolbarCopy=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
+        toolbarCopy.addView(label("Plans & Membership",18f,0xFFFFFFFF.toInt(),true))
+        toolbarCopy.addView(label("DocNexa Premium",11f,0xFFDCEAFF.toInt()))
+        toolbar.addView(toolbarCopy,LinearLayout.LayoutParams(0,-2,1f))
+        toolbar.addView(label("♛",26f,0xFFFFD66B.toInt(),true))
+        root.addView(toolbar)
+        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(24)) }
+        val hero=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18))
+            background=royalHeader(24);elevation=dp(3).toFloat()
+        }
+        hero.addView(label("♛  DOCNEXA PREMIUM",12f,0xFFFFD66B.toInt(),true))
+        hero.addView(gap(8))
+        hero.addView(label(if(hasVerifiedPremium()) "Your Premium workspace" else "Unlock your full potential",24f,0xFFFFFFFF.toInt(),true))
+        hero.addView(gap(6))
+        hero.addView(label("Ad-free workspace • Advanced PDF tools • 4K / 8K image export",13f,0xFFE4EEFF.toInt()))
+        if(feature.isNotBlank()) {
+            hero.addView(gap(8));hero.addView(label("$feature requires Premium",13f,0xFFFFD66B.toInt(),true))
+        }
+        panel.addView(hero);panel.addView(gap(14))
+        fun section(title:String){panel.addView(label(title,16f,0xFF172B4D.toInt(),true));panel.addView(gap(8))}
+        val freeCard=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(12),dp(15),dp(12));background=royalCard(18)
+        }
+        freeCard.addView(label(if(hasVerifiedPremium())"FREE • BASIC ACCESS" else "FREE • CURRENT PLAN",11f,0xFF155DCF.toInt(),true))
+        freeCard.addView(label("Free",22f,0xFF172B4D.toInt(),true))
+        freeCard.addView(label("Core scanning, editing, PDF and image tools with ads.",12f,0xFF52698A.toInt()))
+        panel.addView(freeCard);panel.addView(gap(14))
         val comparison=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=rounded(0xFFFFFFFF.toInt(),14,0xFFDCE6F5.toInt());setPadding(dp(10),dp(6),dp(10),dp(6))}
         fun row(name:String,free:String,pro:String,heading:Boolean=false){
             val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(7),0,dp(7))}
@@ -6392,17 +6425,20 @@ class MainActivity : AppCompatActivity() {
             val monthly=plan=="premium-monthly"
             val card=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12))
-                background=rounded(if(monthly)0xFFFFFFFF.toInt() else 0xFFF2EEFF.toInt(),16,if(monthly)0xFFDCE6F5.toInt() else 0xFF9C87E9.toInt())
+                background=if(monthly)royalCard(20) else rounded(0xFFEAF2FF.toInt(),20,0xFF80AEF8.toInt());elevation=dp(2).toFloat()
             }
-            card.addView(label(if(monthly)"MONTHLY PREMIUM" else "YEARLY PREMIUM",12f,0xFF6546C8.toInt(),true))
+            card.addView(label(if(monthly)"MONTHLY PREMIUM • 1 MONTH" else "YEARLY PREMIUM • 12 MONTHS",12f,0xFF155DCF.toInt(),true))
+            card.addView(gap(6))
             val price=label("Checking Google Play price…",20f,0xFF172B4D.toInt(),true)
             val hint=label("Auto-renewing • Price shown when available",11f,0xFF64748B.toInt())
             card.addView(price);card.addView(hint);card.addView(gap(5))
-            card.addView(label("All Premium features • Auto-renewing",12f,0xFF263957.toInt()))
+            card.addView(label("✓ No ads     ✓ All Premium tools",12f,0xFF263957.toInt()))
+            card.addView(gap(4))
+            card.addView(label("✓ High-resolution exports",12f,0xFF263957.toInt()))
             val button=nativeButton(this, ButtonRole.Primary).apply{text="Checking availability…";isAllCaps=false;isEnabled=false;minHeight=dp(48)}
             card.addView(button,LinearLayout.LayoutParams(-1,-2))
             planButtons[plan]=button;planPrices[plan]=price;planHints[plan]=hint
-            panel.addView(card);panel.addView(gap(8))
+            panel.addView(card);panel.addView(gap(12))
         }
         val message=label(if(hasVerifiedPremium())"Your active membership unlocks Premium tools." else "Live prices are provided by Google Play when available. No payment is collected before activation.",12f,0xFF64748B.toInt())
         panel.addView(message);panel.addView(gap(12))
@@ -6410,10 +6446,21 @@ class MainActivity : AppCompatActivity() {
         panel.addView(comparison);panel.addView(gap(12))
         panel.addView(label("Subscriptions renew automatically until canceled in Google Play. Prices, taxes and final terms are shown before purchase. High-resolution scaling does not recreate missing image detail. *PDF export resolution depends on page size and available memory.",11f,0xFF64748B.toInt()))
         panel.addView(gap(10))
-        val dialog=appDialog().setTitle("Plans & membership").setView(toolDialogScroll(panel,0.74f))
-            .setNegativeButton("Close",null).setNeutralButton("Restore"){_,_->
-                if(cloudToken().isBlank()) showCloudLoginDialog() else refreshPlayPurchases(true)
-            }.setPositiveButton("Manage"){_,_->managePlaySubscription()}.create()
+        val scroll=ScrollView(this).apply{isFillViewport=true;addView(panel)}
+        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val actions=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;setPadding(dp(8),dp(4),dp(8),dp(6));background=royalCard(0)
+        }
+        actions.addView(nativeButton(this,ButtonRole.Secondary).apply{
+            text="Restore purchase";setOnClickListener{
+                if(cloudToken().isBlank()){premiumDialog?.dismiss();showCloudLoginDialog()} else refreshPlayPurchases(true)
+            }
+        },LinearLayout.LayoutParams(0,-2,1f))
+        actions.addView(nativeButton(this,ButtonRole.Primary).apply{
+            text="Manage subscription";setOnClickListener{managePlaySubscription()}
+        },LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(actions)
+        val dialog=appDialog(true).setView(root).create()
         premiumDialog=dialog
         dialog.setOnDismissListener { if(premiumDialog===dialog) premiumDialog=null }
         dialog.show()
@@ -6423,6 +6470,13 @@ class MainActivity : AppCompatActivity() {
             planButtons.values.forEach { it.text="Manage current plan";it.isEnabled=true;it.setOnClickListener{managePlaySubscription()} }
             return
         }
+        root.postDelayed({
+            if(dialog.isShowing && planButtons.values.none{it.isEnabled} && planPrices.values.any{it.text.toString().startsWith("Checking")}) {
+                message.text="Google Play pricing is not available yet. Reopen Plans to retry."
+                planPrices.values.filter{it.text.toString().startsWith("Checking")}.forEach{it.text="Price unavailable"}
+                planButtons.values.filter{!it.isEnabled}.forEach{it.text="Not available"}
+            }
+        },15000L)
         connectPlayBilling {
             val client=playBillingClient ?: return@connectPlayBilling
             val product=QueryProductDetailsParams.Product.newBuilder().setProductId(premiumProduct).setProductType(BillingClient.ProductType.SUBS).build()
