@@ -1567,18 +1567,18 @@ class MainActivity : AppCompatActivity() {
     private fun buildScreen() {
         loadFolders()
         if (selectedFolder !in homeFolders) selectedFolder = homeFolders.first()
-        val bg = 0xFFF5F7FC.toInt()
-        val navy = 0xFF172B4D.toInt()
-        val blue = 0xFF3478F6.toInt()
+        val bg = 0xFFE8E9FC.toInt()
+        val navy = 0xFF211B58.toInt()
+        val blue = 0xFF6544DF.toInt()
         val paleBlue = 0xFFEAF2FF.toInt()
         val muted = 0xFF718096.toInt()
 
         // Android 15+ draws edge-to-edge; use dark status icons over the light app background.
-        styleSystemBars(0xFFF5F7FC.toInt(), true)
+        styleSystemBars(0xFFE8E9FC.toInt(), true)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            background = gradient(bg, 0xFFE7D8FA.toInt(), 0)
         }
 
         val scroll = ScrollView(this).apply {
@@ -1598,7 +1598,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(72)
             setPadding(dp(6), dp(10), dp(6), dp(10))
-            background = rounded(0xFFFFFFFF.toInt(), 18, 0xFFE4EBF5.toInt())
+            background = rounded(0xDFFFFFFF.toInt(), 20, 0xFFFFFFFF.toInt())
             elevation = dp(1).toFloat()
         }
         val header = LinearLayout(this).apply {
@@ -1677,7 +1677,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             minimumHeight = dp(52)
-            background = rounded(0xFF102C64.toInt(), 16)
+            background = gradient(0xFF5335C9.toInt(), 0xFF29206D.toInt(), 16)
             isClickable = true
             isFocusable = true
             contentDescription = "DocNexa Premium plans"
@@ -1718,12 +1718,7 @@ class MainActivity : AppCompatActivity() {
         searchEntry.addView(label("  Search documents", 14f, 0xFF65738A.toInt()))
         searchEntry.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         searchEntry.addView(label("›", 21f, 0xFF65738A.toInt()))
-        content.addView(label("Welcome to DocNexa", 22f, navy, true))
-        content.addView(gap(4))
-        content.addView(label("Manage your documents easily", 12f, muted))
-        content.addView(gap(12))
-        content.addView(searchEntry)
-        content.addView(gap(14))
+        // Search remains accessible in the header and below the hero.
 
         // One compact horizontal quick-access strip combines navigation and top tools.
         val quickAccessScroll = HorizontalScrollView(this).apply {
@@ -1769,7 +1764,7 @@ class MainActivity : AppCompatActivity() {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = gradient(0xFF1769E8.toInt(), 0xFF073CBA.toInt(), 20)
+            background = gradient(0xFFF0D6FC.toInt(), 0xFF9AA7F4.toInt(), 24)
             elevation = dp(3).toFloat()
         }
         val heroTop = LinearLayout(this).apply {
@@ -1779,11 +1774,11 @@ class MainActivity : AppCompatActivity() {
         val heroCopy = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        heroCopy.addView(label("▣  SMART SCAN", 10f, 0xFFDCEAFF.toInt(), true))
+        heroCopy.addView(label("DOCNEXA • DOCUMENT STUDIO", 10f, 0xFF5039A6.toInt(), true))
         heroCopy.addView(gap(8))
-        heroCopy.addView(label("Scan\nDocument", 24f, 0xFFFFFFFF.toInt(), true))
+        heroCopy.addView(label("Document\nStudio Pro", 26f, navy, true))
         heroCopy.addView(gap(7))
-        heroCopy.addView(label("Clear, professional PDF scans", 11f, 0xFFDCEAFF.toInt()))
+        heroCopy.addView(label("Scan • Edit • Convert • Share", 12f, 0xFF393573.toInt()))
         heroTop.addView(heroCopy, LinearLayout.LayoutParams(0, -2, 1f))
         val heroArt = object : View(this) {
             private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -1821,14 +1816,33 @@ class MainActivity : AppCompatActivity() {
         }.apply { contentDescription = "Document scanner illustration" }
         heroTop.addView(heroArt, LinearLayout.LayoutParams(dp(96), dp(100)).apply { leftMargin = dp(8) })
         hero.addView(heroTop)
-        hero.isClickable = true
-        hero.isFocusable = true
-        hero.contentDescription = "Scan document"
-        hero.setOnClickListener { startDocumentScan() }
         hero.addView(gap(6))
-        hero.addView(label("Scan now  →", 13f, 0xFFFFFFFF.toInt(), true))
         content.addView(hero)
-        content.addView(gap(16))
+        content.addView(gap(12))
+        val primaryActions = LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; clipChildren=false; clipToPadding=false
+        }
+        fun primaryTile(title:String,symbol:String,action:()->Unit) {
+            val tile=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
+                setPadding(dp(4),dp(10),dp(4),dp(10))
+                background=rounded(0xCFFFFFFF.toInt(),20,0xFFFFFFFF.toInt())
+                elevation=dp(3).toFloat();isClickable=true;isFocusable=true
+                contentDescription=title;setOnClickListener{action()}
+            }
+            tile.addView(label(symbol,25f,0xFF593ADC.toInt(),true).apply {
+                gravity=Gravity.CENTER;background=gradient(0xFFFFFFFF.toInt(),0xFFDAD3FF.toInt(),16)
+            },LinearLayout.LayoutParams(dp(44),dp(44)))
+            tile.addView(gap(7));tile.addView(label(title,12f,navy,true).apply { gravity=Gravity.CENTER })
+            primaryActions.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply { setMargins(dp(3),dp(3),dp(3),dp(5)) })
+        }
+        primaryTile("Scan","▣"){startDocumentScan()}
+        primaryTile("Import","↑"){showImportFileHub()}
+        primaryTile("Create PDF","+"){showCreatePdfHub()}
+        content.addView(primaryActions,LinearLayout.LayoutParams(-1,dp(if(resources.configuration.fontScale>1.25f)128 else 100)))
+        content.addView(gap(12))
+        content.addView(searchEntry)
+        content.addView(gap(14))
 
         // Tool section title.
         val quickTitle = LinearLayout(this).apply {
@@ -1866,8 +1880,8 @@ class MainActivity : AppCompatActivity() {
                 val card=LinearLayout(this).apply{
                     orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
                     setPadding(dp(3),dp(10),dp(3),dp(9))
-                    background=rounded(0xFFFFFFFF.toInt(),14,0xFFE3EAF4.toInt())
-                    elevation=dp(1).toFloat();isClickable=true;isFocusable=true
+                    background=rounded(0xDFFFFFFF.toInt(),18,0xFFFFFFFF.toInt())
+                    elevation=dp(3).toFloat();isClickable=true;isFocusable=true
                     contentDescription=item.title;setOnClickListener{item.action()}
                 }
                 card.addView(TextView(this).apply{
@@ -1885,7 +1899,7 @@ class MainActivity : AppCompatActivity() {
 
         val lockerBanner=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(14),dp(14),dp(14),dp(14));background=rounded(0xFFEDE8FF.toInt(),16)
+            setPadding(dp(14),dp(14),dp(14),dp(14));background=gradient(0xFFF7E9FF.toInt(),0xFFDAD8FF.toInt(),20)
             isClickable=true;isFocusable=true;setOnClickListener{openLocker()}
         }
         lockerBanner.addView(label("▣",26f,0xFF6941D8.toInt(),true),LinearLayout.LayoutParams(dp(44),-2))
@@ -2317,21 +2331,21 @@ class MainActivity : AppCompatActivity() {
     private fun addBottomAdAndActions(root: LinearLayout) {
         val footer=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;setPadding(dp(8),dp(5),dp(8),dp(6))
-            background=rounded(0xFFFFFFFF.toInt(),18,0xFFE3EAF4.toInt())
+            background=rounded(0xF0F4EFFF.toInt(),22,0xFFFFFFFF.toInt())
             elevation=dp(2).toFloat()
         }
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;clipChildren=false}
         fun nav(title:String,symbol:String,active:Boolean=false,action:()->Unit){
             val item=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isClickable=true;isFocusable=true;contentDescription=title;setOnClickListener{action()}}
-            item.addView(label(symbol,23f,if(active)0xFF1764DE.toInt() else 0xFF526B91.toInt(),true).apply{gravity=Gravity.CENTER})
-            item.addView(label(title,10f,if(active)0xFF1764DE.toInt() else 0xFF526B91.toInt(),true).apply{gravity=Gravity.CENTER})
+            item.addView(label(symbol,23f,if(active)0xFF6238DB.toInt() else 0xFF526B91.toInt(),true).apply{gravity=Gravity.CENTER})
+            item.addView(label(title,10f,if(active)0xFF6238DB.toInt() else 0xFF526B91.toInt(),true).apply{gravity=Gravity.CENTER})
             bar.addView(item,LinearLayout.LayoutParams(0,dp(58),1f))
         }
         nav("Home","⌂",true){buildScreen()}
         nav("Tools","▦"){showPdfTools()}
         val scan=TextView(this).apply{
             text="▣";textSize=29f;gravity=Gravity.CENTER;setTextColor(0xFFFFFFFF.toInt())
-            background=gradient(0xFF3478F6.toInt(),0xFF0647D7.toInt(),30)
+            background=gradient(0xFF9871FF.toInt(),0xFF5125D5.toInt(),30)
             elevation=dp(6).toFloat();contentDescription="Scan document";isClickable=true;isFocusable=true
             setOnClickListener{startDocumentScan()}
         }
