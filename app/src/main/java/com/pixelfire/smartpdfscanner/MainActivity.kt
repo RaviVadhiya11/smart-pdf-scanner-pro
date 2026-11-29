@@ -361,7 +361,7 @@ class MainActivity : AppCompatActivity() {
         val currentAccount = signedInUserId().replace(Regex("[^A-Za-z0-9_-]"), "_")
         if (segments.size != 3 || segments[0] != "account_documents" || segments[1] != currentAccount) return null
         val name = segments[2]
-        if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\\\')) return null
+        if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) return null
         val directory = privateDocumentsDir()
         return java.io.File(directory, name).takeIf {
             it.isFile && runCatching { it.canonicalFile.parentFile == directory.canonicalFile && privateDocumentUri(it) == uri }.getOrDefault(false)
