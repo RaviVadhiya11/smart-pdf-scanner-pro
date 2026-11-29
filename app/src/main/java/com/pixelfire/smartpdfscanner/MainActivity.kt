@@ -1757,6 +1757,7 @@ class MainActivity : AppCompatActivity() {
         quickItem("PDF Editor") { pdfEditorPicker.launch(arrayOf("application/pdf")) }
         quickItem("✍ Signature") { openSignatureEditor() }
         quickItem("OCR Image") { ocrPicker.launch("image/*") }
+        quickItem("▣ Doc Locker") { openLocker() }
         quickItem("▤ Trash") { showTrashScreen() }
         quickAccessScroll.addView(quickAccess)
         content.addView(quickAccessScroll)
@@ -2043,6 +2044,7 @@ class MainActivity : AppCompatActivity() {
             buttons.add(button)
             tabs.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) })
         }
+        body.addView(nativeButton(this, ButtonRole.Secondary).apply { text = "Secure Doc Locker"; setOnClickListener { openLocker() } })
         body.addView(tabs)
         body.addView(gap(14))
         val folderHead = LinearLayout(this).apply {
@@ -3320,6 +3322,125 @@ class MainActivity : AppCompatActivity() {
     private var privacyGateDialog: android.app.Dialog? = null
     private var appLockUnlocked = false
     private var credentialOperation: String? = null
+
+    // Local-only vault: never place plaintext in the normal document directory.
+    private var lockerAction: (() -> Unit)? = null
+    private var lockerDialog: AlertDialog? = null
+    private var lockerOwner: String? = null
+    private var lockerExportFile: java.io.File? = null
+    private val lockerLimit = 25 * 1024 * 1024
+    private fun lockerDirectory(): java.io.File =
+        java.io.File(noBackupFilesDir, accountPrefKey("secure_locker")).apply { mkdirs() }
+    private fun lockerKey(): javax.crypto.SecretKey {
+        val alias = accountPrefKey("docnexa_locker_v1")
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? javax.crypto.SecretKey)?.let { return it }
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(alias,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256).setUserAuthenticationRequired(true)
+        if (Build.VERSION.SDK_INT >= 30) spec.setUserAuthenticationParameters(60,
+            android.security.keystore.KeyProperties.AUTH_DEVICE_CREDENTIAL or android.security.keystore.KeyProperties.AUTH_BIOMETRIC_STRONG)
+        else spec.setUserAuthenticationValidityDurationSeconds(60)
+        return javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore").apply { init(spec.build()) }.generateKey()
+    }
+    private fun authorizeLocker(action: () -> Unit) {
+        if (credentialOperation != null || !keyguardManager().isDeviceSecure) {
+            Toast.makeText(this, "Set a device PIN or password first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        lockerOwner = signedInUserId()
+        lockerAction = action
+        if (Build.VERSION.SDK_INT < 30) launchSystemCredential("locker") else requestDeviceCredential("locker")
+    }
+    private fun lockerError(e: Exception) {
+        Toast.makeText(this, e.localizedMessage ?: "Locker operation failed", Toast.LENGTH_LONG).show()
+    }
+    private fun lockerRead(file: java.io.File): Pair<String, ByteArray> {
+        require(file.parentFile == lockerDirectory() && file.length() in 29L..(lockerLimit.toLong()+8192)) { "Invalid locker file" }
+        val bytes = file.readBytes()
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, lockerKey(), javax.crypto.spec.GCMParameterSpec(128, bytes.copyOfRange(0,12)))
+        val plain = cipher.doFinal(bytes,12,bytes.size-12)
+        return java.io.DataInputStream(plain.inputStream()).use { it.readUTF() to it.readBytes() }
+    }
+    private val lockerImport = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && lockerOwner == signedInUserId()) authorizeLocker {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if(it.moveToFirst()) it.getString(0) else null } ?: "Document"
+                val data = contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while(true) {
+                        val count = input.read(buffer)
+                        if(count < 0) break
+                        require(out.size()+count <= lockerLimit) { "Maximum file size is 25 MB" }
+                        out.write(buffer,0,count)
+                    }
+                    out.toByteArray()
+                } ?: error("Cannot read document")
+                val plain = java.io.ByteArrayOutputStream().also { out ->
+                    java.io.DataOutputStream(out).use { it.writeUTF(name.take(500)); it.write(data) }
+                }.toByteArray()
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, lockerKey())
+                val encrypted = cipher.doFinal(plain)
+                val dir = lockerDirectory()
+                val target = java.io.File(dir, java.util.UUID.randomUUID().toString()+".vault")
+                val temp = java.io.File.createTempFile("locker_", ".tmp", dir)
+                try {
+                    temp.outputStream().use { it.write(cipher.iv); it.write(encrypted); it.fd.sync() }
+                    check(temp.renameTo(target)) { "Could not save encrypted document" }
+                } finally { temp.delete() }
+                Toast.makeText(this, "Encrypted copy saved. Original file is unchanged.", Toast.LENGTH_LONG).show()
+                renderLocker()
+            } catch(e: Exception) { lockerError(e) }
+        }
+    }
+    private val lockerExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val file = lockerExportFile
+        lockerExportFile = null
+        if(uri != null && file != null && lockerOwner == signedInUserId()) authorizeLocker {
+            try {
+                val data = lockerRead(file).second
+                contentResolver.openOutputStream(uri, "w")?.use { it.write(data) } ?: error("Cannot write export")
+                Toast.makeText(this, "Unencrypted copy exported", Toast.LENGTH_LONG).show()
+            } catch(e: Exception) { lockerError(e) }
+        }
+    }
+    private fun openLocker() = authorizeLocker { renderLocker() }
+    private fun renderLocker() {
+        if(lockerOwner != signedInUserId() || isFinishing || isDestroyed) return
+        lockerDialog?.dismiss()
+        val files = lockerDirectory().listFiles().orEmpty().filter { it.isFile && it.extension == "vault" }.sortedByDescending { it.lastModified() }
+        val names = files.map { runCatching { lockerRead(it).first }.getOrDefault("Encrypted document") }
+        val dialog = appDialog().setTitle("DocNexa • Secure Locker")
+            .setPremiumItems((listOf("Add document • encrypted copy") + names).toTypedArray()) { _, index ->
+                if(index == 0) lockerImport.launch(arrayOf("application/pdf","image/*","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                else {
+                    val file = files[index-1]
+                    authorizeLocker {
+                        val detail = appDialog().setTitle("Private document")
+                            .setMessage("Export creates an unencrypted copy outside the locker. Delete permanently removes the encrypted copy.")
+                            .setPositiveButton("Export copy") { _, _ ->
+                                try { lockerExportFile=file; lockerExport.launch(lockerRead(file).first) } catch(e:Exception) { lockerError(e) }
+                            }.setNeutralButton("Delete") { _, _ ->
+                                authorizeLocker {
+                                    if(file.parentFile == lockerDirectory() && file.delete()) Toast.makeText(this,"Encrypted copy deleted",Toast.LENGTH_SHORT).show()
+                                    renderLocker()
+                                }
+                            }.setNegativeButton("Close",null).show()
+                        lockerDialog=detail
+                        detail.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+            }.setNegativeButton("Lock",null).show()
+        lockerDialog=dialog
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
     private fun appLockEnabled() = prefs.getBoolean("device_credential_app_lock",false)
     private fun appLockRequired() = appLockEnabled() && !appLockUnlocked
     private fun keyguardManager() = getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
@@ -3336,6 +3457,13 @@ class MainActivity : AppCompatActivity() {
         val operation=credentialOperation
         credentialOperation=null
         if(operation==null)return
+        if(operation=="locker") {
+            val action=lockerAction
+            lockerAction=null
+            if(success && lockerOwner==signedInUserId()) action?.invoke()
+            refreshStrictOnlineGate()
+            return
+        }
         if(success){
             when(operation){
                 "enable" -> {
@@ -5867,6 +5995,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        lockerDialog?.dismiss(); lockerDialog=null
         if(appLockEnabled() && credentialOperation==null) appLockUnlocked=false
         super.onStop()
     }
