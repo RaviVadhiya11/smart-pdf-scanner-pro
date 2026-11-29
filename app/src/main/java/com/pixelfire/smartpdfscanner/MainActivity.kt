@@ -803,6 +803,7 @@ class MainActivity : AppCompatActivity() {
         initializeRemoteConfig()
         pendingResultSource = savedInstanceState?.getString("result_pending_source")?.let { Uri.parse(it) }
         pendingResultName = savedInstanceState?.getString("result_pending_name")
+        pendingResultOwner = savedInstanceState?.getString("result_pending_owner")
         pendingDriveBackupAccount = savedInstanceState?.getString("drive_backup_account")
         pendingDriveImportAccount = savedInstanceState?.getString("drive_import_account")
         directDriveAccount = savedInstanceState?.getString("direct_drive_account")
@@ -2041,16 +2042,36 @@ class MainActivity : AppCompatActivity() {
                 button.setTextColor(if (index == mode) 0xFFFFFFFF.toInt() else 0xFF172B4D.toInt())
             }
             results.removeAllViews()
-            val all = getSavedPdfs()
+            val all = viewerLocalFiles().map { it.name to privateDocumentUri(it) }
             val docs = when (mode) {
                 1 -> all.take(10)
-                2 -> all.filter { (_, uri) -> prefs.getBoolean("favorite_" + uri.toString().hashCode(), false) }
+                2 -> all.filter { (name, uri) -> prefs.getBoolean("favorite_" + uri.toString().hashCode(), false) || prefs.getStringSet(accountPrefKey("viewer_favourites"),emptySet()).orEmpty().contains(name) }
                 else -> all
             }
             results.addView(label("Documents (${docs.size})", 16f, 0xFF172B4D.toInt(), true))
             results.addView(gap(8))
             if (docs.isEmpty()) results.addView(label("No documents in this section.", 13f, 0xFF718096.toInt()))
-            docs.forEach { (name, uri) -> results.addView(documentCard(name, uri)) }
+            docs.forEach { (name, uri) ->
+                if(name.endsWith(".pdf",true))results.addView(documentCard(name,uri))
+                else {
+                    val file=privateDocumentFile(uri)
+                    val type=viewerMime(uri,name)
+                    val item=LinearLayout(this).apply{
+                        orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                        setPadding(dp(12),dp(12),dp(12),dp(12));background=royalCard(16)
+                        isClickable=true;isFocusable=true;setOnClickListener{openDocumentViewer(uri)}
+                    }
+                    item.addView(label(name.substringAfterLast('.').uppercase(Locale.ROOT).take(5),12f,0xFF155DCF.toInt(),true).apply{
+                        gravity=Gravity.CENTER;background=rounded(0xFFEAF2FF.toInt(),12)
+                    },LinearLayout.LayoutParams(dp(52),dp(52)))
+                    val info=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),0,dp(8),0)}
+                    info.addView(label(name,14f,0xFF172B4D.toInt(),true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
+                    info.addView(label(formatFileSize(file?.length()?:-1L)+" • "+ExportResultSession.typeLabel(type),11f,0xFF52698A.toInt()))
+                    item.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+                    item.addView(label("›",22f,0xFF155DCF.toInt(),true))
+                    results.addView(item,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+                }
+            }
         }
         modes.forEachIndexed { index, name ->
             val button = label(name, 12f, 0xFF172B4D.toInt(), true).apply {
@@ -2368,6 +2389,7 @@ class MainActivity : AppCompatActivity() {
         outState.putString("app_lock_credential_operation",credentialOperation)
         pendingResultSource?.let { outState.putString("result_pending_source", it.toString()) }
         outState.putString("result_pending_name", pendingResultName)
+        outState.putString("result_pending_owner", pendingResultOwner)
         outState.putString("drive_backup_account", pendingDriveBackupAccount)
         outState.putString("drive_import_account", pendingDriveImportAccount)
         if (directDriveResolutionPending) {
@@ -7177,7 +7199,7 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             if(owner!=signedInUserId()||appLockRequired()){dialog.dismiss();return@setOnClickListener}
-            val target=field.text.toString().trim().toDoubleOrNull()?.let{it*if(units.checkedRadioButtonId==mb.id)1048576.0 else 1024.0}
+            val target=field.text.toString().trim().toDoubleOrNull()?.let{it*(if(units.checkedRadioButtonId==mb.id)1048576.0 else 1024.0)}
             if(target==null||!target.isFinite()||target<20480||target>20.0*1048576){
                 warning.text="Enter a target from 20 KB to 20 MB.";return@setOnClickListener
             }
@@ -7220,7 +7242,7 @@ class MainActivity : AppCompatActivity() {
                             require(owner==signedInUserId()){"Account changed"}
                         }
                         check(file.length()==bytes.size.toLong()){"Saved file size mismatch"}
-                        val saving=originalSize?.let{if(it>0) String.format(Locale.US," • %.1f%% size reduction",(1.0-bytes.size.toDouble()/it)*100) else ""}.orEmpty()
+                        val saving=originalSize?.let{if(bytes.size.toLong()<it) String.format(Locale.US," • %.1f%% smaller",(1.0-bytes.size.toDouble()/it)*100) else " • Original "+formatFileSize(it)}.orEmpty()
                         runOnUiThread{
                             progress.dismiss()
                             if(isFinishing||isDestroyed||owner!=signedInUserId()||appLockRequired())return@runOnUiThread
@@ -10407,12 +10429,15 @@ class MainActivity : AppCompatActivity() {
     private var exportStatusView: TextView? = null
     private var pendingResultSource: Uri? = null
     private var pendingResultName: String? = null
+    private var pendingResultOwner: String? = null
     private val resultCopyBusy = AtomicBoolean(false)
     private val resultPreviewGeneration = java.util.concurrent.atomic.AtomicInteger()
 
     private val resultSaveAsPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val source = pendingResultSource
         val name = pendingResultName ?: "Document"
+        val owner = pendingResultOwner
+        pendingResultOwner = null
         val backupAccount = pendingDriveBackupAccount
         pendingDriveBackupAccount = null
         pendingResultSource = null
@@ -10423,7 +10448,9 @@ class MainActivity : AppCompatActivity() {
                 updateResultStatus("Saving a copy…")
                 Thread {
                     try {
-                        require(privateDocumentFile(source) != null && (backupAccount == null || backupAccount == signedInUserId())) { "Account changed or source is no longer available." }
+                        require(owner != null && owner == signedInUserId()) { "Account changed. Reopen the file and try again." }
+                        if(source.authority == "$packageName.fileprovider" && source.pathSegments.firstOrNull()=="account_documents") require(privateDocumentFile(source)!=null){"Source is no longer available in this account."}
+                        if(backupAccount!=null) require(backupAccount==owner){"Account changed"}
                         (contentResolver.openInputStream(source) ?: error("Cannot read the saved file.")).use { input ->
                             (contentResolver.openOutputStream(destination, "wt") ?: error("Cannot write to this location.")).use { output -> input.copyTo(output) }
                         }
@@ -10453,7 +10480,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveResultAs(item: ExportResultItem, driveBackup: Boolean = false) {
-        if (privateDocumentFile(Uri.parse(item.uri)) == null) {
+        val source=Uri.parse(item.uri)
+        if (source.authority=="$packageName.fileprovider" && source.pathSegments.firstOrNull()=="account_documents" && privateDocumentFile(source) == null) {
             updateResultStatus("File is no longer available in this account.")
             return
         }
@@ -10463,6 +10491,7 @@ class MainActivity : AppCompatActivity() {
         }
         pendingResultSource = Uri.parse(item.uri)
         pendingResultName = item.fileName
+        pendingResultOwner = signedInUserId()
         pendingDriveBackupAccount = if (driveBackup) signedInUserId() else null
         try {
             resultSaveAsPicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -10473,6 +10502,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             pendingResultSource = null
             pendingResultName = null
+            pendingResultOwner = null
             pendingDriveBackupAccount = null
             updateResultStatus(e.localizedMessage ?: "No file picker is available.")
         }
@@ -10547,6 +10577,12 @@ class MainActivity : AppCompatActivity() {
                     } catch (_: Exception) { updateResultStatus("No compatible app found. You can Save As or Share this file.") }
                 }
             }
+            val gallery = resultButton("Save image to Gallery", true) { exportResults.selected?.let { item ->
+                if (item.mime.startsWith("image/")) saveResultImageToGallery(item)
+                else updateResultStatus("Gallery saving is only available for image files.")
+            } }
+            panel.addView(gallery, LinearLayout.LayoutParams(-1, dp(52)))
+            panel.addView(gap(6))
             panel.addView(openButton, LinearLayout.LayoutParams(-1, dp(52)))
             panel.addView(gap(8))
             addPopupOption(panel, "drive", "Save to Google Drive", "Cloud backup • Original quality • Choose your Google account", true) {
@@ -10882,11 +10918,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             panel.addView(zipButton, LinearLayout.LayoutParams(-1, dp(48)))
-            val gallery = resultButton("Save image to Gallery", false) { exportResults.selected?.let { item ->
-                if (item.mime.startsWith("image/")) saveResultImageToGallery(item)
-                else updateResultStatus("Gallery saving is only available for image files.")
-            } }
-            panel.addView(gallery, LinearLayout.LayoutParams(-1, dp(48)))
+
             val dialog = appDialog().setTitle("Save & Export").setView(toolDialogScroll(panel, 0.80f)).setNegativeButton("Done", null).create()
             exportResultDialog = dialog
             var displayedUri: String? = null
@@ -10894,6 +10926,7 @@ class MainActivity : AppCompatActivity() {
             var bindingSelector = false
             fun render() {
                 val item = exportResults.selected ?: return
+                gallery.visibility=if(item.mime.startsWith("image/"))View.VISIBLE else View.GONE
                 val items = exportResults.items
                 fileCount.visibility = if (items.size > 1) View.VISIBLE else View.GONE
                 selector.visibility = if (items.size > 1) View.VISIBLE else View.GONE
@@ -11002,11 +11035,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveResultImageToGallery(item: ExportResultItem) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { saveResultAs(item); return }
+        val owner=signedInUserId()
+        if(privateDocumentFile(Uri.parse(item.uri))==null){updateResultStatus("Image is no longer available in this account.");return}
         if (!resultCopyBusy.compareAndSet(false, true)) { updateResultStatus("Please wait for the current export."); return }
         updateResultStatus("Saving to Gallery…")
         Thread {
             var destination: Uri? = null
             try {
+                require(owner==signedInUserId() && privateDocumentFile(Uri.parse(item.uri))!=null){"Account changed or source missing"}
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, item.fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, item.mime)
@@ -11018,7 +11054,8 @@ class MainActivity : AppCompatActivity() {
                 (contentResolver.openInputStream(Uri.parse(item.uri)) ?: error("Could not read image.")).use { input ->
                     (contentResolver.openOutputStream(target) ?: error("Could not write image.")).use { output -> input.copyTo(output) }
                 }
-                contentResolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                require(owner==signedInUserId()){"Account changed during Gallery export"}
+                check(contentResolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)>0){"Could not publish Gallery image"}
                 runOnUiThread { if (!isFinishing && !isDestroyed) updateResultStatus("Saved to Pictures/DocNexa.") }
             } catch (e: Exception) {
                 destination?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
