@@ -6585,8 +6585,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun studioMime(format:String)=when(format){"jpg"->"image/jpeg";"webp"->"image/webp";"bmp"->"image/bmp";else->"image/png"}
 
-    private fun studioResult(bitmap:Bitmap,prefix:String,format:String="png",quality:Int=95,requiresPremium:Boolean=false) {
-        val owner=signedInUserId()
+    private fun studioResult(bitmap:Bitmap,prefix:String,format:String="png",quality:Int=95,requiresPremium:Boolean=false,owner:String=signedInUserId()) {
+        val directory=privateDocumentsDir()
         val width=bitmap.width; val height=bitmap.height
         val bytes: ByteArray
         val preview: Bitmap
@@ -6597,10 +6597,10 @@ class MainActivity : AppCompatActivity() {
             preview=if(thumb===bitmap) bitmap.copy(Bitmap.Config.ARGB_8888,false) else thumb
         } finally { bitmap.recycle() }
         runOnUiThread {
-            if(isFinishing || isDestroyed || owner!=signedInUserId()){preview.recycle();return@runOnUiThread}
+            if(isFinishing || isDestroyed || owner!=signedInUserId() || appLockRequired()){preview.recycle();return@runOnUiThread}
             val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))}
             panel.addView(ImageView(this).apply{setImageBitmap(preview);adjustViewBounds=true;scaleType=ImageView.ScaleType.FIT_CENTER},LinearLayout.LayoutParams(-1,dp(250)))
-            panel.addView(label("${width} × ${height} px • ${format.uppercase(Locale.ROOT)} • ${bytes.size/1024} KB",12f,0xFF64748B.toInt()))
+            panel.addView(label("${width} × ${height} px • ${format.uppercase(Locale.ROOT)} • ${formatFileSize(bytes.size.toLong())}",12f,0xFF64748B.toInt()))
             val dialog=appDialog().setTitle("Export preview").setView(panel).setNegativeButton("Close",null)
                 .setPositiveButton("Save ${format.uppercase(Locale.ROOT)}"){_,_->
                     if(owner!=signedInUserId()) Toast.makeText(this,"Account changed. Please create the image again.",Toast.LENGTH_LONG).show()
@@ -6608,7 +6608,12 @@ class MainActivity : AppCompatActivity() {
                     else advancedToolJob("Saving image…") {
                         require(owner==signedInUserId()) { "Account changed. Please create the image again." }
                         if(requiresPremium && !hasVerifiedPremium()) error("Premium verification required")
-                        saveDocumentBytes(bytes,prefix,studioMime(format),format) ?: error("Unable to save image")
+                        val file=PrivateDocumentStore.save(directory,"${prefix}_${System.currentTimeMillis()}.${format}"){out->
+                            out.write(bytes)
+                            require(owner==signedInUserId() && (!requiresPremium || hasVerifiedPremium())){"Account or Premium access changed"}
+                        }
+                        check(file.length()==bytes.size.toLong()){"Saved file size mismatch"}
+                        runOnUiThread{if(!isFinishing&&!isDestroyed&&owner==signedInUserId()&&!appLockRequired())showExportSuccess(privateDocumentUri(file),file.name,studioMime(format))}
                     }
                 }.create()
             dialog.setOnDismissListener{preview.recycle()}
@@ -6617,6 +6622,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun studioFormatDialog(files:List<Uri>){
+        val requestOwner=signedInUserId()
         if(files.size > 1 && !requirePremiumTool("Batch Converter")) return
         if(files.size>10){Toast.makeText(this,"Select up to 10 images",Toast.LENGTH_LONG).show();return}
         val formats=arrayOf("jpg","png","webp","bmp")
@@ -6624,9 +6630,10 @@ class MainActivity : AppCompatActivity() {
             .setPremiumItems(arrayOf("JPEG • white background","PNG • lossless","WebP • compact","BMP • uncompressed")){_,choice->
                 val format=formats[choice]
                 advancedToolJob("Converting images…"){
+                    require(requestOwner==signedInUserId()){"Account changed"}
                     if(files.size==1) {
                         val premium = hasVerifiedPremium()
-                        studioResult(decodeImageSafely(files[0],if(premium) 4200 else 2048,minOf(exportPixelBudget(),if(premium) 12_000_000L else 4_000_000L)),"Converted",format,98,premium)
+                        studioResult(decodeImageSafely(files[0],if(premium) 4200 else 2048,minOf(exportPixelBudget(),if(premium) 12_000_000L else 4_000_000L)),"Converted",format,98,premium,requestOwner)
                     }
                     else {
                         val owner=signedInUserId()
@@ -7130,28 +7137,105 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun studioCompressDialog(uri:Uri){
-        val field=EditText(this).apply{hint="Target size in KB";inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText("300")}
-        appDialog().setTitle("Compress Image • JPEG").setView(field)
-            .setPositiveButton("Compress"){_,_->
-                val target=field.text.toString().toIntOrNull()?:0
-                if(target !in 20..5000){Toast.makeText(this,"Enter 20–5000 KB",Toast.LENGTH_LONG).show();return@setPositiveButton}
-                advancedToolJob("Compressing image…"){
-                    var image=decodeImageSafely(uri,2048,4_000_000L)
+        val owner=signedInUserId()
+        val directory=privateDocumentsDir()
+        val originalSize=runCatching{
+            contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null)?.use{
+                if(it.moveToFirst()&&!it.isNull(0))it.getLong(0).takeIf{n->n>0} else null
+            }
+        }.getOrNull()
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(8),dp(14),dp(12))}
+        popupHeader(panel,"DOCNEXA • IMAGE STUDIO","Image Compressor Pro","Choose a target size • Save a new JPEG copy")
+        panel.addView(label("Original: "+(originalSize?.let{formatFileSize(it)}?:"Size unavailable"),13f,0xFF172B4D.toInt(),true))
+        panel.addView(gap(10))
+        val units=android.widget.RadioGroup(this).apply{orientation=LinearLayout.HORIZONTAL}
+        val kb=android.widget.RadioButton(this).apply{id=View.generateViewId();text="KB";minimumHeight=dp(48)}
+        val mb=android.widget.RadioButton(this).apply{id=View.generateViewId();text="MB";minimumHeight=dp(48)}
+        units.addView(kb,android.widget.RadioGroup.LayoutParams(0,-2,1f))
+        units.addView(mb,android.widget.RadioGroup.LayoutParams(0,-2,1f))
+        units.check(kb.id);panel.addView(units)
+        val field=EditText(this).apply{
+            hint="Maximum output size";setSingleLine(true)
+            inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText("300")
+        }
+        panel.addView(field)
+        val presets=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        listOf("100 KB" to (false to "100"),"500 KB" to (false to "500"),"1 MB" to (true to "1"),"2 MB" to (true to "2")).forEach{(name,preset)->
+            presets.addView(nativeButton(this,ButtonRole.Secondary).apply{
+                text=name;setOnClickListener{units.check(if(preset.first)mb.id else kb.id);field.setText(preset.second)}
+            },LinearLayout.LayoutParams(0,-2,1f))
+        }
+        panel.addView(presets)
+        val keep=android.widget.CheckBox(this).apply{text="Preserve dimensions when possible";isChecked=true;minimumHeight=dp(48)}
+        panel.addView(keep)
+        val description=label("20 KB – 20 MB. The target is a maximum, not an exact size. JPG replaces transparent areas with white. Original image is unchanged.",12f,0xFF52698A.toInt())
+        panel.addView(description);panel.addView(gap(8))
+        val warning=label("",12f,0xFFB42336.toInt(),true);panel.addView(warning)
+        val dialog=appDialog().setTitle("Compress Image").setView(toolDialogScroll(panel,0.73f))
+            .setNegativeButton("Cancel",null).setPositiveButton("Compress & save",null).create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            if(owner!=signedInUserId()||appLockRequired()){dialog.dismiss();return@setOnClickListener}
+            val target=field.text.toString().trim().toDoubleOrNull()?.let{it*if(units.checkedRadioButtonId==mb.id)1048576.0 else 1024.0}
+            if(target==null||!target.isFinite()||target<20480||target>20.0*1048576){
+                warning.text="Enter a target from 20 KB to 20 MB.";return@setOnClickListener
+            }
+            val limit=target.toInt()
+            val preserve=keep.isChecked
+            val premium=hasVerifiedPremium()
+            dialog.dismiss()
+            val progress=appDialog().setTitle("Compressing image").setMessage("Optimizing quality and saving your new file…").setCancelable(false).create()
+            progress.show()
+            Thread{
+                try{
+                    val edge=if(premium)4096 else 2048
+                    var image=decodeImageSafely(uri,edge,exportPixelBudget(if(premium)12_000_000L else 4_000_000L,24L))
                     try{
-                        var quality=95
-                        var data=studioEncode(image,"jpg",quality)
-                        while(data.size>target*1024 && quality>20){quality=(quality-10).coerceAtLeast(20);data=studioEncode(image,"jpg",quality)}
-                        while(data.size>target*1024 && maxOf(image.width,image.height)>320){
-                            val resized=Bitmap.createScaledBitmap(image,(image.width*0.75f).toInt().coerceAtLeast(1),(image.height*0.75f).toInt().coerceAtLeast(1),true)
-                            if(resized===image)break
-                            image.recycle();image=resized;data=studioEncode(image,"jpg",quality)
+                        var result:ByteArray?=null
+                        var chosenQuality=95
+                        while(result==null){
+                            require(owner==signedInUserId()&&!appLockRequired()){"Account changed or app locked"}
+                            val minimum=if(preserve)20 else 60
+                            var low=minimum;var high=95
+                            while(low<=high){
+                                val quality=(low+high)/2
+                                val encoded=studioEncode(image,"jpg",quality)
+                                if(encoded.size<=limit){result=encoded;chosenQuality=quality;low=quality+1}
+                                else high=quality-1
+                            }
+                            if(result==null){
+                                require(maxOf(image.width,image.height)>320){"Target too small. Try a larger size."}
+                                val scale=maxOf(0.75f,320f/maxOf(image.width,image.height))
+                                val next=Bitmap.createScaledBitmap(image,(image.width*scale).toInt().coerceAtLeast(1),(image.height*scale).toInt().coerceAtLeast(1),true)
+                                check(next!==image){"Cannot reduce image further"}
+                                image.recycle();image=next
+                            }
                         }
-                        require(data.size<=target*1024){"Cannot meet target size without excessive quality loss"}
-                        val output=image.copy(Bitmap.Config.ARGB_8888,false)
-                        studioResult(output,"Compressed","jpg",quality)
+                        val bytes=checkNotNull(result)
+                        val width=image.width;val height=image.height
+                        val file=PrivateDocumentStore.save(directory,"Compressed_"+System.currentTimeMillis()+".jpg"){out->
+                            require(owner==signedInUserId()&&(!premium||hasVerifiedPremium())){"Account or Premium access changed"}
+                            out.write(bytes)
+                            require(owner==signedInUserId()){"Account changed"}
+                        }
+                        check(file.length()==bytes.size.toLong()){"Saved file size mismatch"}
+                        val saving=originalSize?.let{if(it>0) String.format(Locale.US," • %.1f%% size reduction",(1.0-bytes.size.toDouble()/it)*100) else ""}.orEmpty()
+                        runOnUiThread{
+                            progress.dismiss()
+                            if(isFinishing||isDestroyed||owner!=signedInUserId()||appLockRequired())return@runOnUiThread
+                            showExportSuccess(privateDocumentUri(file),file.name,"image/jpeg")
+                            updateResultStatus("Saved • "+formatFileSize(file.length())+" • "+width+" × "+height+" px • Quality "+chosenQuality+"%"+saving)
+                            Toast.makeText(this,"Compressed image saved",Toast.LENGTH_SHORT).show()
+                        }
                     }finally{image.recycle()}
+                }catch(e:Exception){
+                    runOnUiThread{progress.dismiss();if(!isFinishing&&!isDestroyed&&owner==signedInUserId())appDialog().setTitle("Compression failed").setMessage(e.localizedMessage?:"Unable to save image").setPositiveButton("OK",null).show()}
+                }catch(_:OutOfMemoryError){
+                    runOnUiThread{progress.dismiss();if(!isFinishing&&!isDestroyed&&owner==signedInUserId())Toast.makeText(this,"Not enough memory. Choose a smaller image.",Toast.LENGTH_LONG).show()}
                 }
-            }.setNegativeButton("Cancel",null).show()
+            }.start()
+        }
     }
 
     private fun studioCrop(uri:Uri){
@@ -10339,9 +10423,7 @@ class MainActivity : AppCompatActivity() {
                 updateResultStatus("Saving a copy…")
                 Thread {
                     try {
-                        if (backupAccount != null) {
-                            require(backupAccount == signedInUserId() && privateDocumentFile(source) != null) { "Account changed or source is no longer available." }
-                        }
+                        require(privateDocumentFile(source) != null && (backupAccount == null || backupAccount == signedInUserId())) { "Account changed or source is no longer available." }
                         (contentResolver.openInputStream(source) ?: error("Cannot read the saved file.")).use { input ->
                             (contentResolver.openOutputStream(destination, "wt") ?: error("Cannot write to this location.")).use { output -> input.copyTo(output) }
                         }
@@ -10371,6 +10453,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveResultAs(item: ExportResultItem, driveBackup: Boolean = false) {
+        if (privateDocumentFile(Uri.parse(item.uri)) == null) {
+            updateResultStatus("File is no longer available in this account.")
+            return
+        }
         if (resultCopyBusy.get() || pendingResultSource != null) {
             updateResultStatus("Please finish the current export first.")
             return
@@ -10502,7 +10588,7 @@ class MainActivity : AppCompatActivity() {
                             val column = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
                             if (column >= 0 && cursor.moveToFirst() && !cursor.isNull(column)) {
                                 val bytes = cursor.getLong(column)
-                                size = String.format(java.util.Locale.US, "%.2f MB", bytes / 1048576.0)
+                                size = formatFileSize(bytes)
                             }
                         }
                     } catch (_: Exception) { }
