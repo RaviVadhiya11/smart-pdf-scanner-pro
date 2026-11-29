@@ -772,6 +772,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The launch theme belongs only to the system starting window.
+        setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState)
         trackPrivacyWindow(window)
         pendingScanFilter=savedInstanceState?.getInt("pending_scan_filter",-1)?.takeIf{it>=0}

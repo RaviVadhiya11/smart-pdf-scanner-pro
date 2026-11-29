@@ -1,0 +1,8 @@
+<resources>
+    <style name="DocNexaLaunchTheme" parent="AppTheme">
+        <item name="android:windowBackground">@drawable/docnexa_launch_legacy</item>
+        <item name="android:statusBarColor">#071B4B</item>
+        <item name="android:navigationBarColor">#071B4B</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

@@ -1,0 +1,5 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item ><shape><solid android:color="#071B4B"/></shape></item>
+    <item android:width="144dp" android:height="144dp" android:gravity="center" android:drawable="@drawable/docnexa_selected_icon"/>
+    <item android:width="200dp" android:height="80dp" android:gravity="bottom|center_horizontal" android:bottom="24dp" android:drawable="@drawable/docnexa_launch_brand"/>
+</layer-list>
