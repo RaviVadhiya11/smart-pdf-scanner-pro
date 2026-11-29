@@ -6847,6 +6847,30 @@ class MainActivity : AppCompatActivity() {
         } catch(e:Exception){output.recycle();throw e}
     }
 
+    // Apply manual erase/restore edits without flattening the source alpha.
+    private fun applyCutoutCorrections(source:Bitmap, cutout:Bitmap, correction:Bitmap) {
+        val w=source.width;val h=source.height
+        val sw=correction.width;val sh=correction.height
+        val src=IntArray(w);val dst=IntArray(w);val edits=IntArray(sw)
+        val map=IntArray(w){x->((x.toLong()*sw)/w).toInt().coerceAtMost(sw-1)}
+        var lastY=-1
+        for(y in 0 until h){
+            val cy=((y.toLong()*sh)/h).toInt().coerceAtMost(sh-1)
+            if(cy!=lastY){correction.getPixels(edits,0,sw,0,cy,sw,1);lastY=cy}
+            source.getPixels(src,0,w,0,y,w,1);cutout.getPixels(dst,0,w,0,y,w,1)
+            for(x in 0 until w){
+                val edit=edits[map[x]];val weight=edit ushr 24
+                if(weight==0)continue
+                val restore=(edit shr 8 and 255)>(edit shr 16 and 255)
+                val initial=dst[x] ushr 24
+                val target=if(restore)src[x] ushr 24 else 0
+                val alpha=(initial*(255-weight)+target*weight+127)/255
+                dst[x]=if(alpha==0)0 else (alpha shl 24) or (src[x] and 0x00FFFFFF)
+            }
+            cutout.setPixels(dst,0,w,0,y,w,1)
+        }
+    }
+
     private fun cutoutThumbnail(source:Bitmap):Bitmap {
         val scale=minOf(1f,900f/maxOf(source.width,source.height))
         val thumb=Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true)
@@ -6931,10 +6955,35 @@ class MainActivity : AppCompatActivity() {
         var backgroundColor:Int?=if(change)android.graphics.Color.WHITE else null
         var zoom=false
         val format=android.widget.CheckBox(this).apply{text="Save additional JPG (solid background only)";minimumHeight=dp(48)}
+        val webp=android.widget.CheckBox(this).apply{text="Save additional lossless WebP";minimumHeight=dp(48);isEnabled=Build.VERSION.SDK_INT>=30}
+        if(Build.VERSION.SDK_INT<30)webp.text="Lossless WebP requires Android 11 or newer"
+        val correction=Bitmap.createBitmap(before.width,before.height,Bitmap.Config.ARGB_8888)
+        data class Stroke(val path:android.graphics.Path,val color:Int,val width:Float)
+        val strokes=mutableListOf<Stroke>()
+        var brush=0;var brushWidth=28f
+        var currentPath:android.graphics.Path?=null
+        var corrected:Bitmap?=null
+        fun rebuildMask(){
+            correction.eraseColor(android.graphics.Color.TRANSPARENT)
+            val canvas=Canvas(correction)
+            strokes.forEach{stroke->
+                val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+                    color=stroke.color;style=Paint.Style.STROKE;strokeWidth=stroke.width
+                    strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND
+                }
+                canvas.drawPath(stroke.path,paint)
+            }
+        }
         fun render(){
             format.isEnabled=backgroundColor!=null
             if(!format.isEnabled)format.isChecked=false
-            image.setImageBitmap(if(original)before else if(edgeClean)clean?:detail else detail)
+            val base=if(edgeClean)clean?:detail else detail
+            val previous=corrected
+            corrected=if(!original && strokes.isNotEmpty())base.copy(Bitmap.Config.ARGB_8888,true).also{
+                applyCutoutCorrections(before,it,correction)
+            } else null
+            image.setImageBitmap(if(original)before else corrected?:base)
+            previous?.recycle()
             image.scaleType=if(zoom)ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
             board.visibility=if(original||backgroundColor!=null)View.INVISIBLE else View.VISIBLE
             previewFrame.setBackgroundColor(if(original)android.graphics.Color.WHITE else backgroundColor?:android.graphics.Color.TRANSPARENT)
@@ -6945,6 +6994,61 @@ class MainActivity : AppCompatActivity() {
         comparison.addView(nativeButton(this,ButtonRole.Primary).apply{text="After";setOnClickListener{original=false;render()}},LinearLayout.LayoutParams(0,-2,1f))
         comparison.addView(nativeButton(this,ButtonRole.Secondary).apply{text="Zoom";setOnClickListener{zoom=!zoom;text=if(zoom)"Fit" else "Zoom";render()}},LinearLayout.LayoutParams(0,-2,1f))
         panel.addView(comparison);panel.addView(gap(10))
+        panel.addView(label("MANUAL MASK REFINEMENT",12f,0xFF155DCF.toInt(),true))
+        val brushHint=label("Choose Erase or Restore, then drag over the preview.",12f,0xFF52698A.toInt())
+        panel.addView(brushHint)
+        val brushes=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        fun brushButton(name:String,mode:Int){
+            brushes.addView(nativeButton(this,ButtonRole.Secondary).apply{
+                text=name;setOnClickListener{
+                    brush=mode;zoom=false;original=false
+                    brushHint.text=if(mode==1)"Erase: paint unwanted background." else if(mode==2)"Restore: paint missing subject." else "Brush off • compare or zoom."
+                    render()
+                }
+            },LinearLayout.LayoutParams(0,-2,1f))
+        }
+        brushButton("Erase",1);brushButton("Restore",2);brushButton("Off",0);panel.addView(brushes)
+        val brushSize=android.widget.SeekBar(this).apply{max=90;progress=20;contentDescription="Brush size"}
+        brushSize.setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:android.widget.SeekBar?,progress:Int,fromUser:Boolean){brushWidth=8f+progress}
+            override fun onStartTrackingTouch(bar:android.widget.SeekBar?)=Unit
+            override fun onStopTrackingTouch(bar:android.widget.SeekBar?)=Unit
+        })
+        panel.addView(label("Brush size",11f,0xFF52698A.toInt()));panel.addView(brushSize)
+        val history=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        history.addView(nativeButton(this,ButtonRole.Secondary).apply{text="Undo";setOnClickListener{
+            if(strokes.isNotEmpty()){strokes.removeAt(strokes.lastIndex);rebuildMask();render()}
+        }},LinearLayout.LayoutParams(0,-2,1f))
+        history.addView(nativeButton(this,ButtonRole.Secondary).apply{text="Reset mask";setOnClickListener{
+            strokes.clear();rebuildMask();render()
+        }},LinearLayout.LayoutParams(0,-2,1f))
+        panel.addView(history)
+        image.setOnTouchListener { v,event ->
+            if(brush==0||original||zoom)return@setOnTouchListener false
+            val scale=minOf(image.width.toFloat()/before.width,image.height.toFloat()/before.height)
+            if(scale<=0f)return@setOnTouchListener false
+            val x=(event.x-(image.width-before.width*scale)/2)/scale
+            val y=(event.y-(image.height-before.height*scale)/2)/scale
+            when(event.actionMasked){
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    if(x<0||y<0||x>=before.width||y>=before.height)return@setOnTouchListener false
+                    if(strokes.size>=40){Toast.makeText(this,"Brush limit reached. Undo or reset.",Toast.LENGTH_SHORT).show();return@setOnTouchListener false}
+                    v.parent.requestDisallowInterceptTouchEvent(true)
+                    currentPath=android.graphics.Path().apply{moveTo(x,y);lineTo(x+.01f,y+.01f)};true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    currentPath?.lineTo(x.coerceIn(0f,before.width.toFloat()),y.coerceIn(0f,before.height.toFloat()));true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    currentPath?.let{strokes.add(Stroke(it,if(brush==1)0xFFFF0000.toInt() else 0xFF00FF00.toInt(),brushWidth))}
+                    currentPath=null;v.parent.requestDisallowInterceptTouchEvent(false)
+                    rebuildMask();render();v.performClick();true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> {currentPath=null;v.parent.requestDisallowInterceptTouchEvent(false);true}
+                else -> true
+            }
+        }
+        panel.addView(gap(10))
         panel.addView(label("EDGE REFINEMENT",12f,0xFF155DCF.toInt(),true))
         val modes=android.widget.RadioGroup(this).apply{orientation=LinearLayout.VERTICAL}
         val soft=android.widget.RadioButton(this).apply{id=View.generateViewId();text="Soft detail • preserve fine edges";minimumHeight=dp(48)}
@@ -6957,9 +7061,22 @@ class MainActivity : AppCompatActivity() {
         val choices=listOf<Pair<String,Int?>>("Clear" to null,"White" to android.graphics.Color.WHITE,"Gray" to 0xFFE2E8F0.toInt(),"Blue" to 0xFFBFE4FF.toInt(),"Navy" to 0xFF172B4D.toInt())
         choices.forEach{(name,color)->palette.addView(nativeButton(this,ButtonRole.Secondary).apply{text=name;setOnClickListener{backgroundColor=color;original=false;render()}},LinearLayout.LayoutParams(-2,-2))}
         panel.addView(HorizontalScrollView(this).apply{addView(palette)})
+        panel.addView(nativeButton(this,ButtonRole.Secondary).apply{
+            text="Custom background color"
+            setOnClickListener{
+                val field=EditText(this@MainActivity).apply{hint="#RRGGBB";setSingleLine(true);setText("#FFFFFF")}
+                appDialog().setTitle("Custom background").setView(field)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Apply"){_,_->
+                        val value=field.text.toString().trim()
+                        if(value.matches(Regex("#[0-9a-fA-F]{6}"))){
+                            backgroundColor=android.graphics.Color.parseColor(value);original=false;render()
+                        }else Toast.makeText(this@MainActivity,"Enter a color such as #AABBCC",Toast.LENGTH_LONG).show()
+                    }.show()
+            }
+        })
         panel.addView(gap(8))
         panel.addView(label("Checkerboard is preview only. Clear saves true PNG transparency. JPG is available only with a solid background. Export requires Premium.",12f,0xFF52698A.toInt()))
-        panel.addView(format)
+        panel.addView(format);panel.addView(webp)
         root.addView(ScrollView(this).apply{addView(panel)},LinearLayout.LayoutParams(-1,0,1f))
         val footer=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(dp(8),dp(4),dp(8),dp(6))}
         val close=nativeButton(this,ButtonRole.Secondary).apply{text="Close"}
@@ -6969,7 +7086,8 @@ class MainActivity : AppCompatActivity() {
         var transferred=false
         dialog.setOnDismissListener{
             image.setImageDrawable(null);before.recycle();detail.recycle();clean?.recycle()
-            if(!transferred)source.recycle()
+            corrected?.recycle();corrected=null
+            if(!transferred){source.recycle();correction.recycle()}
         }
         close.setOnClickListener{dialog.dismiss()}
         save.setOnClickListener{
@@ -6977,11 +7095,13 @@ class MainActivity : AppCompatActivity() {
             if(!requireInternet("Image export"))return@setOnClickListener
             if(!hasVerifiedPremium()){dialog.dismiss();studioPremiumInfo("Transparent HD image export");return@setOnClickListener}
             val color=backgroundColor;val refine=edgeClean;val jpg=format.isChecked&&color!=null
+            val includeWebp=webp.isChecked&&Build.VERSION.SDK_INT>=30;val edited=strokes.isNotEmpty()
             transferred=true;dialog.dismiss()
             advancedToolJob("Saving transparent PNG…"){
                 try{
                     require(owner==signedInUserId()&&hasVerifiedPremium()){"Account or Premium access changed"}
                     val cutout=buildSubjectCutout(source,mask,refine)
+                    if(edited)try{applyCutoutCorrections(source,cutout,correction)}catch(e:Throwable){cutout.recycle();throw e}
                     val output=if(color==null)cutout else try{
                         Bitmap.createBitmap(cutout.width,cutout.height,Bitmap.Config.ARGB_8888).apply{
                             Canvas(this).apply{drawColor(color);drawBitmap(cutout,0f,0f,Paint(Paint.FILTER_BITMAP_FLAG))}
@@ -6991,9 +7111,11 @@ class MainActivity : AppCompatActivity() {
                         val stamp=System.currentTimeMillis()
                         val prefix=if(color==null)"Transparent" else "Background"
                         val files=mutableListOf<Pair<java.io.File,String>>()
-                        for(ext in if(jpg)listOf("png","jpg") else listOf("png")){
+                        val formats=mutableListOf("png");if(jpg)formats.add("jpg");if(includeWebp)formats.add("webp")
+                        for(ext in formats){
                             val file=PrivateDocumentStore.save(directory,"${prefix}_${stamp}.${ext}"){stream->
-                                check(output.compress(if(ext=="png")Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,100,stream)){"Image encoding failed"}
+                                val encoder=when{ext=="jpg"->Bitmap.CompressFormat.JPEG;ext=="webp"&&Build.VERSION.SDK_INT>=30->Bitmap.CompressFormat.WEBP_LOSSLESS;else->Bitmap.CompressFormat.PNG}
+                                check(output.compress(encoder,100,stream)){"Image encoding failed"}
                                 require(owner==signedInUserId()&&hasVerifiedPremium()){"Account or Premium access changed"}
                             }
                             files.add(file to ext)
@@ -7001,7 +7123,7 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread{if(!isFinishing&&!isDestroyed&&owner==signedInUserId())files.forEach{(file,ext)->showExportSuccess(privateDocumentUri(file),file.name,studioMime(ext))}}
                     }finally{output.recycle()}
                 }catch(_:OutOfMemoryError){error("Not enough memory. Try a smaller image.")}
-                finally{source.recycle()}
+                finally{source.recycle();correction.recycle()}
             }
         }
         render();dialog.show()
