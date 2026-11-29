@@ -6865,7 +6865,6 @@ class MainActivity : AppCompatActivity() {
             var original:Bitmap?=null
             var detail:Bitmap?=null
             var clean:Bitmap?=null
-            var mask:FloatArray?=null
             var delivered=false
             try{
                 val input=decodeImageSafely(uri,if(premium)4096 else 2048,exportPixelBudget(if(premium)8_000_000L else 3_000_000L,36L))
@@ -6879,19 +6878,18 @@ class MainActivity : AppCompatActivity() {
                     require(buffer.remaining()==input.width*input.height){"Unexpected subject mask size"}
                     FloatArray(buffer.remaining()).also{buffer.get(it)}
                 }finally{client.close()}
-                mask=confidence
                 val originalPreview=cutoutThumbnail(input);original=originalPreview
                 val soft=buildSubjectCutout(input,confidence,false)
                 val softPreview=try{cutoutThumbnail(soft)}finally{soft.recycle()}
                 detail=softPreview
-                val crisp=runCatching{buildSubjectCutout(input,confidence,true)}.getOrNull()
-                val crispPreview=if(crisp==null)softPreview.copy(Bitmap.Config.ARGB_8888,false) else try{cutoutThumbnail(crisp)}finally{crisp.recycle()}
+                val crisp=try{buildSubjectCutout(input,confidence,true)}catch(_:IllegalArgumentException){null}
+                val crispPreview=crisp?.let{try{cutoutThumbnail(it)}finally{it.recycle()}}
                 clean=crispPreview
                 require(owner==signedInUserId()){"Account changed. Reopen the tool."}
                 runOnUiThread {
                     progress.dismiss()
                     if(isFinishing||isDestroyed||owner!=signedInUserId()||appLockRequired()){
-                        input.recycle();originalPreview.recycle();softPreview.recycle();crispPreview.recycle()
+                        input.recycle();originalPreview.recycle();softPreview.recycle();crispPreview?.recycle()
                     } else showCutoutStudio(input,confidence,originalPreview,softPreview,crispPreview,owner,change)
                 }
                 delivered=true
@@ -6901,12 +6899,11 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread{progress.dismiss();if(!isFinishing&&!isDestroyed&&owner==signedInUserId())Toast.makeText(this,"Not enough memory. Try a smaller image.",Toast.LENGTH_LONG).show()}
             }finally{
                 if(!delivered){source?.recycle();original?.recycle();detail?.recycle();clean?.recycle()}
-                mask=null
             }
         }.start()
     }
 
-    private fun showCutoutStudio(source:Bitmap,mask:FloatArray,before:Bitmap,detail:Bitmap,clean:Bitmap,owner:String,change:Boolean){
+    private fun showCutoutStudio(source:Bitmap,mask:FloatArray,before:Bitmap,detail:Bitmap,clean:Bitmap?,owner:String,change:Boolean){
         val directory=privateDocumentsDir()
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=royalPage()}
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(20))}
@@ -6933,8 +6930,11 @@ class MainActivity : AppCompatActivity() {
         var edgeClean=false
         var backgroundColor:Int?=if(change)android.graphics.Color.WHITE else null
         var zoom=false
+        val format=android.widget.CheckBox(this).apply{text="Save additional JPG (solid background only)";minimumHeight=dp(48)}
         fun render(){
-            image.setImageBitmap(if(original)before else if(edgeClean)clean else detail)
+            format.isEnabled=backgroundColor!=null
+            if(!format.isEnabled)format.isChecked=false
+            image.setImageBitmap(if(original)before else if(edgeClean)clean?:detail else detail)
             image.scaleType=if(zoom)ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
             board.visibility=if(original||backgroundColor!=null)View.INVISIBLE else View.VISIBLE
             previewFrame.setBackgroundColor(if(original)android.graphics.Color.WHITE else backgroundColor?:android.graphics.Color.TRANSPARENT)
@@ -6948,7 +6948,7 @@ class MainActivity : AppCompatActivity() {
         panel.addView(label("EDGE REFINEMENT",12f,0xFF155DCF.toInt(),true))
         val modes=android.widget.RadioGroup(this).apply{orientation=LinearLayout.VERTICAL}
         val soft=android.widget.RadioButton(this).apply{id=View.generateViewId();text="Soft detail • preserve fine edges";minimumHeight=dp(48)}
-        val sharp=android.widget.RadioButton(this).apply{id=View.generateViewId();text="Clean cutout • reduce background remnants";minimumHeight=dp(48)}
+        val sharp=android.widget.RadioButton(this).apply{id=View.generateViewId();text=if(clean==null)"Clean cutout • unavailable for this photo" else "Clean cutout • reduce background remnants";isEnabled=clean!=null;minimumHeight=dp(48)}
         modes.addView(soft);modes.addView(sharp);modes.check(soft.id)
         modes.setOnCheckedChangeListener{_,id->edgeClean=id==sharp.id;original=false;render()}
         panel.addView(modes)
@@ -6959,7 +6959,6 @@ class MainActivity : AppCompatActivity() {
         panel.addView(HorizontalScrollView(this).apply{addView(palette)})
         panel.addView(gap(8))
         panel.addView(label("Checkerboard is preview only. Clear saves true PNG transparency. JPG is available only with a solid background. Export requires Premium.",12f,0xFF52698A.toInt()))
-        val format=android.widget.CheckBox(this).apply{text="Save additional JPG (solid background only)";minimumHeight=dp(48)}
         panel.addView(format)
         root.addView(ScrollView(this).apply{addView(panel)},LinearLayout.LayoutParams(-1,0,1f))
         val footer=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(dp(8),dp(4),dp(8),dp(6))}
@@ -6969,14 +6968,14 @@ class MainActivity : AppCompatActivity() {
         val dialog=appDialog(true).setView(root).create()
         var transferred=false
         dialog.setOnDismissListener{
-            image.setImageDrawable(null);before.recycle();detail.recycle();clean.recycle()
+            image.setImageDrawable(null);before.recycle();detail.recycle();clean?.recycle()
             if(!transferred)source.recycle()
         }
         close.setOnClickListener{dialog.dismiss()}
         save.setOnClickListener{
-            if(owner!=signedInUserId()){dialog.dismiss();return@setOnClickListener}
+            if(owner!=signedInUserId()||appLockRequired()){dialog.dismiss();return@setOnClickListener}
             if(!requireInternet("Image export"))return@setOnClickListener
-            if(!hasVerifiedPremium()){studioPremiumInfo("Transparent HD image export");return@setOnClickListener}
+            if(!hasVerifiedPremium()){dialog.dismiss();studioPremiumInfo("Transparent HD image export");return@setOnClickListener}
             val color=backgroundColor;val refine=edgeClean;val jpg=format.isChecked&&color!=null
             transferred=true;dialog.dismiss()
             advancedToolJob("Saving transparent PNG…"){
