@@ -6060,7 +6060,7 @@ class MainActivity : AppCompatActivity() {
         val tiles = listOf(
             StudioTile("Format Converter","JPG, PNG, WebP, BMP","⇄","Convert"){studioConvertPicker.launch(arrayOf("image/*"))},
             StudioTile("Resize Image","Custom dimensions","↔","Edit"){studioResizePicker.launch(arrayOf("image/*"))},
-            StudioTile("Remove Background","AI subject cutout","✦","AI"){studioBgPicker.launch(arrayOf("image/*"))},
+            StudioTile("Remove Background","Transparent PNG • Edge refinement","✦","AI"){studioBgPicker.launch(arrayOf("image/*"))},
             StudioTile("Image Upscaler",if(hasVerifiedPremium())"HD / 2K / 4K / 8K" else "HD / 2K • 4K / 8K Pro","4K","Edit"){studioUpscalePicker.launch(arrayOf("image/*"))},
             StudioTile("Image Enhancer","Contrast and text clarity","◐","Edit"){enhanceDocumentPicker.launch(arrayOf("image/*"))},
             StudioTile("Compress Image","Target KB / MB","↓","Convert"){studioCompressPicker.launch(arrayOf("image/*"))},
@@ -6089,7 +6089,7 @@ class MainActivity : AppCompatActivity() {
             filtered.chunked(2).forEach { pair ->
                 val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
                 pair.forEach { item ->
-                    row.addView(toolCard(if(item.title in premiumStudioTools) item.title+" • PRO" else item.title,if(item.title=="Remove Background")"Free preview • PRO export" else item.description,item.icon,0xFF3478F6.toInt()) { if(item.title !in premiumStudioTools || requirePremiumTool(item.title)) item.action() },LinearLayout.LayoutParams(0,dp(128),1f).apply { setMargins(dp(4),dp(4),dp(4),dp(4)) })
+                    row.addView(toolCard(if(item.title in premiumStudioTools) item.title+" • PRO" else item.title,if(item.title=="Remove Background")"Transparent PNG • PRO export" else item.description,item.icon,0xFF3478F6.toInt()) { if(item.title !in premiumStudioTools || requirePremiumTool(item.title)) item.action() },LinearLayout.LayoutParams(0,dp(128),1f).apply { setMargins(dp(4),dp(4),dp(4),dp(4)) })
                 }
                 if(pair.size==1) row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
                 grid.addView(row)
@@ -6813,27 +6813,199 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Cancel",null).show()
     }
 
+    // Use the model's continuous confidence mask, not a white-background JPEG.
+    // Retain original RGB and alpha; conservative edge cleanup removes weak background remnants.
+    private fun cutoutAlpha(confidence:Float, originalAlpha:Int, clean:Boolean):Int {
+        if(!confidence.isFinite()) return 0
+        val low=if(clean)0.30f else 0.12f
+        val high=if(clean)0.82f else 0.88f
+        val t=((confidence-low)/(high-low)).coerceIn(0f,1f)
+        return (originalAlpha*t*t*(3f-2f*t)+0.5f).toInt().coerceIn(0,255)
+    }
+    private fun buildSubjectCutout(source:Bitmap, mask:FloatArray, clean:Boolean):Bitmap {
+        val w=source.width;val h=source.height
+        require(mask.size==w*h){"Invalid subject mask"}
+        val output=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        output.setHasAlpha(true)
+        try {
+            val row=IntArray(w)
+            var visible=0L;var transparent=0L
+            for(y in 0 until h){
+                source.getPixels(row,0,w,0,y,w,1)
+                for(x in 0 until w){
+                    val pixel=row[x]
+                    val alpha=cutoutAlpha(mask[y*w+x],pixel ushr 24,clean)
+                    if(alpha>32)visible++
+                    if(alpha<250)transparent++
+                    row[x]=if(alpha==0)0 else (alpha shl 24) or (pixel and 0x00FFFFFF)
+                }
+                output.setPixels(row,0,w,0,y,w,1)
+            }
+            require(visible>0){"No foreground subject detected. Choose a clearer photo."}
+            require(transparent>0){"No removable background detected. Try a different photo."}
+            return output
+        } catch(e:Exception){output.recycle();throw e}
+    }
+
+    private fun cutoutThumbnail(source:Bitmap):Bitmap {
+        val scale=minOf(1f,900f/maxOf(source.width,source.height))
+        val thumb=Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true)
+        return if(thumb===source)source.copy(Bitmap.Config.ARGB_8888,false) else thumb
+    }
+
     private fun studioBackground(uri:Uri,change:Boolean){
         if(change && !requirePremiumTool("Background Changer")) return
-        val colors=intArrayOf(android.graphics.Color.WHITE,0xFFE2E8F0.toInt(),0xFFBFE4FF.toInt(),0xFF172B4D.toInt())
-        fun process(color:Int?){
-            advancedToolJob("Removing background…"){
-                val source=decodeImageSafely(uri,1600,2_500_000L)
-                val options=com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundBitmap().build()
+        val owner=signedInUserId()
+        val premium=hasVerifiedPremium()
+        val progress=appDialog().setTitle("AI Background Remover")
+            .setMessage("Detecting subject and refining transparent edges…").setCancelable(false).create()
+        progress.show()
+        Thread {
+            var source:Bitmap?=null
+            var original:Bitmap?=null
+            var detail:Bitmap?=null
+            var clean:Bitmap?=null
+            var mask:FloatArray?=null
+            var delivered=false
+            try{
+                val input=decodeImageSafely(uri,if(premium)4096 else 2048,exportPixelBudget(if(premium)8_000_000L else 3_000_000L,36L))
+                source=input
+                val options=com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build()
                 val client=com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(options)
-                try{
-                    val result=com.google.android.gms.tasks.Tasks.await(client.process(InputImage.fromBitmap(source,0)))
-                    val foreground=result.foregroundBitmap?:error("Subject model may still be downloading, or no subject detected. Check Google Play services and try again.")
-                    val output=if(color==null) foreground.copy(Bitmap.Config.ARGB_8888,true) else Bitmap.createBitmap(foreground.width,foreground.height,Bitmap.Config.ARGB_8888).apply{
-                        Canvas(this).apply{drawColor(color);drawBitmap(foreground,0f,0f,Paint(Paint.FILTER_BITMAP_FLAG))}
-                    }
-                    if(foreground!==source)foreground.recycle()
-                    studioMultiFormatResult(output,if(color==null)"Background_Removed" else "Background_Changed",requiresPremium=true)
-                }finally{client.close();source.recycle()}
+                val confidence=try{
+                    val result=com.google.android.gms.tasks.Tasks.await(client.process(InputImage.fromBitmap(input,0)),90,java.util.concurrent.TimeUnit.SECONDS)
+                    val buffer=result.foregroundConfidenceMask?.duplicate() ?: error("No subject mask available. Check Google Play services and retry.")
+                    buffer.rewind()
+                    require(buffer.remaining()==input.width*input.height){"Unexpected subject mask size"}
+                    FloatArray(buffer.remaining()).also{buffer.get(it)}
+                }finally{client.close()}
+                mask=confidence
+                val originalPreview=cutoutThumbnail(input);original=originalPreview
+                val soft=buildSubjectCutout(input,confidence,false)
+                val softPreview=try{cutoutThumbnail(soft)}finally{soft.recycle()}
+                detail=softPreview
+                val crisp=runCatching{buildSubjectCutout(input,confidence,true)}.getOrNull()
+                val crispPreview=if(crisp==null)softPreview.copy(Bitmap.Config.ARGB_8888,false) else try{cutoutThumbnail(crisp)}finally{crisp.recycle()}
+                clean=crispPreview
+                require(owner==signedInUserId()){"Account changed. Reopen the tool."}
+                runOnUiThread {
+                    progress.dismiss()
+                    if(isFinishing||isDestroyed||owner!=signedInUserId()||appLockRequired()){
+                        input.recycle();originalPreview.recycle();softPreview.recycle();crispPreview.recycle()
+                    } else showCutoutStudio(input,confidence,originalPreview,softPreview,crispPreview,owner,change)
+                }
+                delivered=true
+            }catch(e:Exception){
+                runOnUiThread{progress.dismiss();if(!isFinishing&&!isDestroyed&&owner==signedInUserId())appDialog().setTitle("Background removal unavailable").setMessage(e.localizedMessage ?: "Try again after the subject model downloads.").setPositiveButton("OK",null).show()}
+            }catch(_:OutOfMemoryError){
+                runOnUiThread{progress.dismiss();if(!isFinishing&&!isDestroyed&&owner==signedInUserId())Toast.makeText(this,"Not enough memory. Try a smaller image.",Toast.LENGTH_LONG).show()}
+            }finally{
+                if(!delivered){source?.recycle();original?.recycle();detail?.recycle();clean?.recycle()}
+                mask=null
+            }
+        }.start()
+    }
+
+    private fun showCutoutStudio(source:Bitmap,mask:FloatArray,before:Bitmap,detail:Bitmap,clean:Bitmap,owner:String,change:Boolean){
+        val directory=privateDocumentsDir()
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=royalPage()}
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(20))}
+        popupHeader(panel,"DOCNEXA • AI IMAGE STUDIO","Background Remover Pro","Transparent PNG • Refine edges • HD export")
+        panel.addView(gap(10))
+        val previewFrame=android.widget.FrameLayout(this)
+        val board=object:View(this){
+            val ink=Paint()
+            override fun onDraw(canvas:Canvas){
+                val step=dp(12).coerceAtLeast(1)
+                for(y in 0 until height step step)for(x in 0 until width step step){
+                    ink.color=if((x/step+y/step)%2==0)0xFFFFFFFF.toInt() else 0xFFD6DDE8.toInt()
+                    canvas.drawRect(x.toFloat(),y.toFloat(),minOf(x+step,width).toFloat(),minOf(y+step,height).toFloat(),ink)
+                }
             }
         }
-        if(change)appDialog().setTitle("Choose background").setPremiumItems(arrayOf("White","Light gray","Sky blue","Navy")){_,i->process(colors[i])}.setNegativeButton("Cancel",null).show()
-        else process(null)
+        previewFrame.addView(board,android.widget.FrameLayout.LayoutParams(-1,-1))
+        val image=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Transparent image preview"}
+        previewFrame.addView(image,android.widget.FrameLayout.LayoutParams(-1,-1))
+        panel.addView(previewFrame,LinearLayout.LayoutParams(-1,dp(280)))
+        val caption=label("",12f,0xFF52698A.toInt(),true)
+        panel.addView(gap(8));panel.addView(caption)
+        var original=false
+        var edgeClean=false
+        var backgroundColor:Int?=if(change)android.graphics.Color.WHITE else null
+        var zoom=false
+        fun render(){
+            image.setImageBitmap(if(original)before else if(edgeClean)clean else detail)
+            image.scaleType=if(zoom)ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+            board.visibility=if(original||backgroundColor!=null)View.INVISIBLE else View.VISIBLE
+            previewFrame.setBackgroundColor(if(original)android.graphics.Color.WHITE else backgroundColor?:android.graphics.Color.TRANSPARENT)
+            caption.text=if(original)"Original image" else "${source.width} × ${source.height} px • "+if(backgroundColor==null)"Transparent PNG" else "Solid background"
+        }
+        val comparison=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        comparison.addView(nativeButton(this,ButtonRole.Secondary).apply{text="Before";setOnClickListener{original=true;render()}},LinearLayout.LayoutParams(0,-2,1f))
+        comparison.addView(nativeButton(this,ButtonRole.Primary).apply{text="After";setOnClickListener{original=false;render()}},LinearLayout.LayoutParams(0,-2,1f))
+        comparison.addView(nativeButton(this,ButtonRole.Secondary).apply{text="Zoom";setOnClickListener{zoom=!zoom;text=if(zoom)"Fit" else "Zoom";render()}},LinearLayout.LayoutParams(0,-2,1f))
+        panel.addView(comparison);panel.addView(gap(10))
+        panel.addView(label("EDGE REFINEMENT",12f,0xFF155DCF.toInt(),true))
+        val modes=android.widget.RadioGroup(this).apply{orientation=LinearLayout.VERTICAL}
+        val soft=android.widget.RadioButton(this).apply{id=View.generateViewId();text="Soft detail • preserve fine edges";minimumHeight=dp(48)}
+        val sharp=android.widget.RadioButton(this).apply{id=View.generateViewId();text="Clean cutout • reduce background remnants";minimumHeight=dp(48)}
+        modes.addView(soft);modes.addView(sharp);modes.check(soft.id)
+        modes.setOnCheckedChangeListener{_,id->edgeClean=id==sharp.id;original=false;render()}
+        panel.addView(modes)
+        panel.addView(label("BACKGROUND",12f,0xFF155DCF.toInt(),true))
+        val palette=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        val choices=listOf<Pair<String,Int?>>("Clear" to null,"White" to android.graphics.Color.WHITE,"Gray" to 0xFFE2E8F0.toInt(),"Blue" to 0xFFBFE4FF.toInt(),"Navy" to 0xFF172B4D.toInt())
+        choices.forEach{(name,color)->palette.addView(nativeButton(this,ButtonRole.Secondary).apply{text=name;setOnClickListener{backgroundColor=color;original=false;render()}},LinearLayout.LayoutParams(-2,-2))}
+        panel.addView(HorizontalScrollView(this).apply{addView(palette)})
+        panel.addView(gap(8))
+        panel.addView(label("Checkerboard is preview only. Clear saves true PNG transparency. JPG is available only with a solid background. Export requires Premium.",12f,0xFF52698A.toInt()))
+        val format=android.widget.CheckBox(this).apply{text="Save additional JPG (solid background only)";minimumHeight=dp(48)}
+        panel.addView(format)
+        root.addView(ScrollView(this).apply{addView(panel)},LinearLayout.LayoutParams(-1,0,1f))
+        val footer=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(dp(8),dp(4),dp(8),dp(6))}
+        val close=nativeButton(this,ButtonRole.Secondary).apply{text="Close"}
+        val save=nativeButton(this,ButtonRole.Primary).apply{text=if(hasVerifiedPremium())"Save PNG" else "Unlock Premium"}
+        footer.addView(close,LinearLayout.LayoutParams(0,-2,1f));footer.addView(save,LinearLayout.LayoutParams(0,-2,1.6f));root.addView(footer)
+        val dialog=appDialog(true).setView(root).create()
+        var transferred=false
+        dialog.setOnDismissListener{
+            image.setImageDrawable(null);before.recycle();detail.recycle();clean.recycle()
+            if(!transferred)source.recycle()
+        }
+        close.setOnClickListener{dialog.dismiss()}
+        save.setOnClickListener{
+            if(owner!=signedInUserId()){dialog.dismiss();return@setOnClickListener}
+            if(!requireInternet("Image export"))return@setOnClickListener
+            if(!hasVerifiedPremium()){studioPremiumInfo("Transparent HD image export");return@setOnClickListener}
+            val color=backgroundColor;val refine=edgeClean;val jpg=format.isChecked&&color!=null
+            transferred=true;dialog.dismiss()
+            advancedToolJob("Saving transparent PNG…"){
+                try{
+                    require(owner==signedInUserId()&&hasVerifiedPremium()){"Account or Premium access changed"}
+                    val cutout=buildSubjectCutout(source,mask,refine)
+                    val output=if(color==null)cutout else try{
+                        Bitmap.createBitmap(cutout.width,cutout.height,Bitmap.Config.ARGB_8888).apply{
+                            Canvas(this).apply{drawColor(color);drawBitmap(cutout,0f,0f,Paint(Paint.FILTER_BITMAP_FLAG))}
+                        }
+                    }finally{cutout.recycle()}
+                    try{
+                        val stamp=System.currentTimeMillis()
+                        val prefix=if(color==null)"Transparent" else "Background"
+                        val files=mutableListOf<Pair<java.io.File,String>>()
+                        for(ext in if(jpg)listOf("png","jpg") else listOf("png")){
+                            val file=PrivateDocumentStore.save(directory,"${prefix}_${stamp}.${ext}"){stream->
+                                check(output.compress(if(ext=="png")Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,100,stream)){"Image encoding failed"}
+                                require(owner==signedInUserId()&&hasVerifiedPremium()){"Account or Premium access changed"}
+                            }
+                            files.add(file to ext)
+                        }
+                        runOnUiThread{if(!isFinishing&&!isDestroyed&&owner==signedInUserId())files.forEach{(file,ext)->showExportSuccess(privateDocumentUri(file),file.name,studioMime(ext))}}
+                    }finally{output.recycle()}
+                }catch(_:OutOfMemoryError){error("Not enough memory. Try a smaller image.")}
+                finally{source.recycle()}
+            }
+        }
+        render();dialog.show()
     }
 
     private fun studioCompressDialog(uri:Uri){
