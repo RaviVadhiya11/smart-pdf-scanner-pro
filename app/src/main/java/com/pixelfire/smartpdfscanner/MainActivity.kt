@@ -5544,7 +5544,14 @@ class MainActivity : AppCompatActivity() {
     private fun advancedToolJob(title: String, action: () -> Unit) {
         status.text = title
         Thread {
-            try { action() } catch (e: Exception) {
+            try { action() } catch (_: OutOfMemoryError) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        status.text = "Not enough memory"
+                        appDialog().setTitle("File too large").setMessage("Try a smaller file or lower output resolution.").setPositiveButton("OK", null).show()
+                    }
+                }
+            } catch (e: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         status.text = "Operation failed"
@@ -11042,7 +11049,10 @@ class MainActivity : AppCompatActivity() {
         Thread {
             var destination: Uri? = null
             try {
-                require(owner==signedInUserId() && privateDocumentFile(Uri.parse(item.uri))!=null){"Account changed or source missing"}
+                require(owner==signedInUserId() && !appLockRequired()){"Account changed or app locked"}
+                val sourceFile=privateDocumentFile(Uri.parse(item.uri)) ?: error("Source image missing")
+                val expectedSize=sourceFile.length()
+                require(expectedSize>0){"Source image is empty"}
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, item.fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, item.mime)
@@ -11052,9 +11062,11 @@ class MainActivity : AppCompatActivity() {
                 val target = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create Gallery image.")
                 destination = target
                 (contentResolver.openInputStream(Uri.parse(item.uri)) ?: error("Could not read image.")).use { input ->
-                    (contentResolver.openOutputStream(target) ?: error("Could not write image.")).use { output -> input.copyTo(output) }
+                    (contentResolver.openOutputStream(target) ?: error("Could not write image.")).use { output ->
+                        check(input.copyTo(output)==expectedSize){"Incomplete Gallery export"}
+                    }
                 }
-                require(owner==signedInUserId()){"Account changed during Gallery export"}
+                require(owner==signedInUserId()&&!appLockRequired()){"Account changed or app locked during Gallery export"}
                 check(contentResolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)>0){"Could not publish Gallery image"}
                 runOnUiThread { if (!isFinishing && !isDestroyed) updateResultStatus("Saved to Pictures/DocNexa.") }
             } catch (e: Exception) {
