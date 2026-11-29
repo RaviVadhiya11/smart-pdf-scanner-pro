@@ -3410,35 +3410,195 @@ class MainActivity : AppCompatActivity() {
             } catch(e: Exception) { lockerError(e) }
         }
     }
+    private data class LockerEntry(val file: java.io.File, val name: String, val category: String)
+    private fun lockerCategory(name: String): String {
+        val n = name.lowercase(Locale.ROOT)
+        return when {
+            listOf("aadhaar","aadhar","passport","pan card","pancard","voter","driving","licence","license","id_card").any { n.contains(it) } -> "Identity"
+            listOf("invoice","bill","receipt","tax","bank").any { n.contains(it) } -> "Finance"
+            listOf("certificate","marksheet","degree","diploma","school").any { n.contains(it) } -> "Certificates"
+            n.substringAfterLast(".") in setOf("jpg","jpeg","png","webp","heic","bmp","gif") -> "Images"
+            n.endsWith(".pdf") -> "PDF"
+            else -> "Other"
+        }
+    }
+    private fun closeLocker() {
+        lockerDialog?.dismiss()
+        lockerDialog = null
+    }
+    private fun secureLockerWindow(dialog: AlertDialog) {
+        lockerDialog = dialog
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.window?.decorView?.postDelayed({
+            if(lockerDialog === dialog && dialog.isShowing) closeLocker()
+        }, 55_000L)
+    }
     private fun openLocker() = authorizeLocker { renderLocker() }
     private fun renderLocker() {
         if(lockerOwner != signedInUserId() || isFinishing || isDestroyed) return
-        lockerDialog?.dismiss()
+        closeLocker()
+        val owner = signedInUserId()
+        val blue = 0xFF2563EB.toInt()
+        val ink = 0xFF172B4D.toInt()
+        val muted = 0xFF64748B.toInt()
+        val white = android.graphics.Color.WHITE
         val files = lockerDirectory().listFiles().orEmpty().filter { it.isFile && it.extension == "vault" }.sortedByDescending { it.lastModified() }
-        val names = files.map { runCatching { lockerRead(it).first }.getOrDefault("Encrypted document") }
-        val dialog = appDialog().setTitle("DocNexa • Secure Locker")
-            .setPremiumItems((listOf("Add document • encrypted copy") + names).toTypedArray()) { _, index ->
-                if(index == 0) lockerImport.launch(arrayOf("application/pdf","image/*","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
-                else {
-                    val file = files[index-1]
-                    authorizeLocker {
-                        val detail = appDialog().setTitle("Private document")
-                            .setMessage("Export creates an unencrypted copy outside the locker. Delete permanently removes the encrypted copy.")
-                            .setPositiveButton("Export copy") { _, _ ->
-                                try { lockerExportFile=file; lockerExport.launch(lockerRead(file).first) } catch(e:Exception) { lockerError(e) }
-                            }.setNeutralButton("Delete") { _, _ ->
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFF4F7FC.toInt())
+            isFocusableInTouchMode = true
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14),dp(12),dp(14),dp(12))
+            background = gradient(0xFF073B91.toInt(),0xFF10254C.toInt(),16)
+        }
+        header.addView(label("‹",30f,white,true).apply {
+            contentDescription="Back and lock"; setPadding(dp(8),dp(5),dp(14),dp(5)); setOnClickListener { closeLocker() }
+        })
+        header.addView(label("Doc Locker",21f,white,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(nativeButton(this,ButtonRole.Secondary).apply { text="Lock"; setOnClickListener { closeLocker() } })
+        root.addView(header)
+        val body = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(14),dp(14),dp(24)) }
+        val hero = LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18))
+            background=gradient(0xFF123B91.toInt(),0xFF2865D5.toInt(),22)
+        }
+        hero.addView(label("DOCNEXA  •  PRIVATE VAULT",11f,0xFFDCEAFF.toInt(),true))
+        hero.addView(gap(8)); hero.addView(label("Your secure document space",23f,white,true))
+        hero.addView(gap(6)); hero.addView(label("AES-256 encryption  •  Device authentication",12f,0xFFE1ECFF.toInt()))
+        hero.addView(gap(12))
+        hero.addView(label("${files.size} documents   •   ${formatFileSize(files.sumOf { it.length() })} encrypted",14f,white,true))
+        body.addView(hero); body.addView(gap(12))
+        body.addView(nativeButton(this,ButtonRole.Primary).apply {
+            text="+ Add document"
+            setOnClickListener {
+                lockerImport.launch(arrayOf("application/pdf","image/*","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            }
+        })
+        body.addView(label("Import an encrypted copy • up to 25 MB each",11f,muted))
+        body.addView(gap(14))
+        val search = EditText(this).apply {
+            hint="Search private documents"; setSingleLine(true); textSize=14f
+            setPadding(dp(14),dp(10),dp(14),dp(10)); background=rounded(white,14,0xFFD6E3F5.toInt())
+        }
+        body.addView(search); body.addView(gap(10))
+        val tabs = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        body.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; addView(tabs) })
+        val title = label("Your documents",16f,ink,true)
+        body.addView(gap(12)); body.addView(title); body.addView(gap(8))
+        val list = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        body.addView(list)
+        val entries = mutableListOf<LockerEntry>()
+        val categories = listOf("All","Identity","Finance","Certificates","PDF","Images","Other")
+        val chips = mutableListOf<TextView>()
+        var category = "All"
+        var loaded = false
+        var ascending = false
+        fun render() {
+            chips.forEachIndexed { index, chip ->
+                val active = categories[index] == category
+                chip.background=rounded(if(active)blue else white,16,0xFFD6E3F5.toInt())
+                chip.setTextColor(if(active)white else ink)
+            }
+            list.removeAllViews()
+            if(!loaded) { list.addView(label("Opening encrypted documents…",13f,muted)); return }
+            val query = search.text.toString().trim()
+            val found=entries.filter { (category=="All" || it.category==category) && it.name.contains(query,true) }
+                .let { if(ascending) it.sortedBy { e -> e.name.lowercase(Locale.ROOT) } else it }
+            title.text="Your documents (${found.size})"
+            if(found.isEmpty()) {
+                list.addView(label(if(entries.isEmpty()) "No private documents yet. Add your first document above." else "No matching documents.",13f,muted))
+            }
+            found.forEach { item ->
+                val card = LinearLayout(this).apply {
+                    orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
+                    setPadding(dp(12),dp(12),dp(12),dp(12)); background=rounded(white,16,0xFFDCE7FA.toInt())
+                    isClickable=true; isFocusable=true
+                    setOnClickListener { openLockerEntry(item) }
+                }
+                card.addView(label(if(item.category=="Images")"IMG" else if(item.category=="PDF")"PDF" else "▤",14f,blue,true).apply {
+                    gravity=Gravity.CENTER; background=rounded(0xFFEAF2FF.toInt(),12)
+                },LinearLayout.LayoutParams(dp(48),dp(48)))
+                val info=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),0,dp(8),0) }
+                info.addView(label(item.name,14f,ink,true).apply { maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END })
+                info.addView(gap(4)); info.addView(label(item.category+"  •  "+formatFileSize(item.file.length()),11f,muted))
+                card.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+                card.addView(label("›",24f,blue,true))
+                list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+            }
+        }
+        categories.forEach { name ->
+            val chip=label(name,12f,ink,true).apply {
+                gravity=Gravity.CENTER; setPadding(dp(13),dp(12),dp(13),dp(12))
+                setOnClickListener { category=name; render() }
+            }
+            chips.add(chip); tabs.addView(chip,LinearLayout.LayoutParams(-2,-2).apply { marginEnd=dp(6) })
+        }
+        val sort = nativeButton(this,ButtonRole.Secondary).apply {
+            text="Sort: Newest first"
+            setOnClickListener { ascending=!ascending; text=if(ascending)"Sort: Name A–Z" else "Sort: Newest first"; render() }
+        }
+        body.addView(sort)
+        body.addView(gap(12)); body.addView(label("Local storage only. Categories are suggested from file names. Locker closes automatically; keep a separate backup of important documents.",11f,muted))
+        root.addView(ScrollView(this).apply { isFillViewport=true; addView(body) },LinearLayout.LayoutParams(-1,0,1f))
+        val dialog=appDialog(true).setView(root).create()
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.setOnDismissListener { if(lockerDialog===dialog) lockerDialog=null; entries.clear() }
+        dialog.show()
+        secureLockerWindow(dialog)
+        root.requestFocus()
+        search.addTextChangedListener(object:android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int)=Unit
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){ render() }
+            override fun afterTextChanged(s:android.text.Editable?)=Unit
+        })
+        render()
+        Thread {
+            val result=files.mapNotNull { file ->
+                if(owner!=signedInUserId()) null else {
+                    val name=runCatching { lockerRead(file).first }.getOrDefault("Encrypted document • unlock required")
+                    LockerEntry(file,name,lockerCategory(name))
+                }
+            }
+            runOnUiThread {
+                if(lockerDialog===dialog && dialog.isShowing && owner==signedInUserId()) {
+                    entries.addAll(result); loaded=true; render()
+                }
+            }
+        }.start()
+    }
+    private fun openLockerEntry(item: LockerEntry) {
+        closeLocker()
+        authorizeLocker {
+            try {
+                val name=lockerRead(item.file).first
+                val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(10),dp(16),dp(12)) }
+                panel.addView(label(name,18f,0xFF172B4D.toInt(),true))
+                panel.addView(gap(8))
+                panel.addView(label(lockerCategory(name)+" • "+formatFileSize(item.file.length())+" encrypted",13f,0xFF64748B.toInt()))
+                panel.addView(gap(12))
+                panel.addView(label("Export saves an unencrypted copy outside the locker. Delete permanently removes only the encrypted copy.",13f,0xFF64748B.toInt()))
+                val detail=appDialog().setTitle("Secure document").setView(panel)
+                    .setPositiveButton("Export copy") { _,_ ->
+                        lockerExportFile=item.file; lockerExport.launch(name)
+                    }.setNeutralButton("Delete") { _,_ ->
+                        val confirm=appDialog().setTitle("Delete encrypted copy?")
+                            .setMessage("This cannot be undone. Original external files are not affected.")
+                            .setPositiveButton("Delete") { _,_ ->
                                 authorizeLocker {
-                                    if(file.parentFile == lockerDirectory() && file.delete()) Toast.makeText(this,"Encrypted copy deleted",Toast.LENGTH_SHORT).show()
+                                    if(item.file.parentFile==lockerDirectory() && item.file.delete()) Toast.makeText(this,"Encrypted copy deleted",Toast.LENGTH_SHORT).show()
+                                    else Toast.makeText(this,"Could not delete document",Toast.LENGTH_LONG).show()
                                     renderLocker()
                                 }
-                            }.setNegativeButton("Close",null).show()
-                        lockerDialog=detail
-                        detail.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                    }
-                }
-            }.setNegativeButton("Lock",null).show()
-        lockerDialog=dialog
-        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                            }.setNegativeButton("Cancel") { _,_ -> openLocker() }.create()
+                        confirm.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        confirm.show(); secureLockerWindow(confirm)
+                    }.setNegativeButton("Back") { _,_ -> openLocker() }.create()
+                detail.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                detail.show(); secureLockerWindow(detail)
+            } catch(e:Exception) { lockerError(e) }
+        }
     }
 
     private fun appLockEnabled() = prefs.getBoolean("device_credential_app_lock",false)
@@ -3447,7 +3607,7 @@ class MainActivity : AppCompatActivity() {
     private fun trackPrivacyWindow(target: android.view.Window?) {
         if(target==null)return
         privacyWindows[target]=true
-        if(appLockEnabled())target.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if(appLockEnabled() || target == lockerDialog?.window)target.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         else target.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
     private fun refreshPrivacyWindowFlags(){
@@ -5025,6 +5185,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
         val pdfTools = listOf(
+            PdfTool("Doc Locker", "▣", 0xFF2563EB.toInt()) { openLocker() },
             PdfTool("Create PDF", "＋", 0xFF2563EB.toInt()) { showCreatePdfHub() },
             PdfTool("Page Collage", "▦", 0xFF0891B2.toInt()) { collagePicker.launch(arrayOf("application/pdf")) },
             PdfTool("Reorder Pages", "⇅", 0xFF2563EB.toInt()) { reorderPagesPicker.launch(arrayOf("application/pdf")) },
@@ -5995,7 +6156,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        lockerDialog?.dismiss(); lockerDialog=null
+        closeLocker()
         if(appLockEnabled() && credentialOperation==null) appLockUnlocked=false
         super.onStop()
     }
