@@ -8,26 +8,55 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: "github-pages"
   cancel-in-progress: true
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Prepare public policy pages
+        run: |
+          mkdir -p public-site
+          for page in index privacy-policy terms-of-use delete-account subscription-policy google-user-data support; do
+            test -s "docs/$page.html"
+            cp "docs/$page.html" public-site/
+          done
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: public-site
+  deploy:
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify uploaded artifact is visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for delay in 2 4 8 16 30 30; do
+            count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length') || count=0
+            if [ "$count" = "1" ]; then
+              echo "Pages artifact is visible."
+              sleep 5
+              exit 0
+            fi
+            sleep "$delay"
+          done
+          echo "::error::Expected exactly one non-expired github-pages artifact."
+          exit 1
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
