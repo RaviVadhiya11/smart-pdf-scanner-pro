@@ -35,8 +35,8 @@ android {
         applicationId = "com.pixelfire.smartpdfscanner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.9.8-oppo"
+        versionCode = 28
+        versionName = "1.9.9-oppo"
     }
     buildTypes {
         release {

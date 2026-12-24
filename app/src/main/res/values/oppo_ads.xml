@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Empty values disable new ad formats in production release builds.
-         Add your OWN matching AdMob ad unit IDs before publishing.
-         Debug builds always use Google's official demo IDs. -->
-    <string name="oppo_banner_ad_unit_id" translatable="false"></string>
-    <string name="oppo_interstitial_ad_unit_id" translatable="false"></string>
-    <string name="oppo_rewarded_ad_unit_id" translatable="false"></string>
+    <!-- Production ad units supplied by the owner. Debug builds use Google's official test ads. -->
+    <string name="oppo_banner_ad_unit_id" translatable="false">ca-app-pub-9813341758678162/7522233843</string>
+    <string name="oppo_interstitial_ad_unit_id" translatable="false">ca-app-pub-9813341758678162/8782292279</string>
+    <string name="oppo_rewarded_ad_unit_id" translatable="false">ca-app-pub-9813341758678162/5967913329</string>
 </resources>
