@@ -36,7 +36,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 26
-        versionName = "1.9.7"
+        versionName = "1.9.7-oppo"
     }
     buildTypes {
         release {
@@ -53,7 +53,6 @@ android {
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 }
 dependencies {
-    implementation("com.android.billingclient:billing:8.0.0")
     implementation("com.google.android.gms:play-services-auth:22.0.0")
     testImplementation("junit:junit:4.13.2")
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))

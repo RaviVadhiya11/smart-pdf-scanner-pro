@@ -91,7 +91,7 @@ internal object SupabaseCloud {
             .toString().toByteArray(Charsets.UTF_8)
         val response = request(
             "POST",
-            "/functions/v1/docnexa-ai",
+            "/functions/v1/docnexa-oppo-ai",
             payload,
             "application/json",
             token
@@ -101,13 +101,6 @@ internal object SupabaseCloud {
             throw IllegalStateException(json.optString("error").ifBlank { "AI request failed." })
         }
         return json.optString("answer").ifBlank { "The AI service returned an empty answer." }
-    }
-
-    fun playBilling(token: String, action: String, purchaseToken: String = ""): JSONObject {
-        require(token.isNotBlank()) { "Sign in to DocNexa first." }
-        val payload = JSONObject().put("action", action).put("purchaseToken", purchaseToken)
-        return JSONObject(request("POST", "/functions/v1/docnexa-play-billing",
-            payload.toString().toByteArray(Charsets.UTF_8), "application/json", token))
     }
 
     fun deleteAccount(token: String) {

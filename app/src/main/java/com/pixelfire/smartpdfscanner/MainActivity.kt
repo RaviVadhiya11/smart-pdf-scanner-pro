@@ -1,15 +1,6 @@
 package com.pixelfire.smartpdfscanner
 
 import android.Manifest
-import com.android.billingclient.api.BillingClient
-import com.android.billingclient.api.BillingClientStateListener
-import com.android.billingclient.api.BillingResult
-import com.android.billingclient.api.BillingFlowParams
-import com.android.billingclient.api.PendingPurchasesParams
-import com.android.billingclient.api.ProductDetails
-import com.android.billingclient.api.Purchase
-import com.android.billingclient.api.QueryProductDetailsParams
-import com.android.billingclient.api.QueryPurchasesParams
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.graphics.pdf.PdfRenderer
@@ -796,7 +787,7 @@ class MainActivity : AppCompatActivity() {
             .addOnFailureListener { error -> android.util.Log.w("DocNexa", "Announcement topic subscription failed", error) }
         PDFBoxResourceLoader.init(applicationContext)
         buildScreen()
-        connectPlayBilling()
+
         // Consent is requested once the first validated connection is available.
         openNotificationPdf(intent)
         handleViewerIntent(intent)
@@ -1688,25 +1679,6 @@ class MainActivity : AppCompatActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        val premiumChip = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            minimumHeight = dp(52)
-            background = gradient(0xFF173C82.toInt(), 0xFF091D48.toInt(), 16)
-            isClickable = true
-            isFocusable = true
-            contentDescription = "DocNexa Premium plans"
-            setOnClickListener { studioPremiumInfo() }
-        }
-        premiumChip.addView(homeHeaderGlyph("crown"), LinearLayout.LayoutParams(dp(28), dp(25)))
-        val premiumLabel = label(if (hasVerifiedPremium()) "PRO Active" else "Premium", 10f, 0xFFFFD66B.toInt(), true).apply {
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            maxLines = 1
-        }
-        headerMembershipLabels.add(java.lang.ref.WeakReference(premiumLabel))
-        premiumChip.addView(premiumLabel, LinearLayout.LayoutParams(-1, -2))
-        headerActions.addView(premiumChip, LinearLayout.LayoutParams(dp(if (compactHeader) 88 else 64), -2))
         headerActions.addView(homeHeaderAction("search", "Search documents") { showDocumentSearch() },
             LinearLayout.LayoutParams(dp(48), dp(48)))
         headerActions.addView(homeHeaderAction("more", "More options") { anchor -> showHomeOverflowMenu(anchor) },
@@ -1768,7 +1740,7 @@ class MainActivity : AppCompatActivity() {
         quickItem("⌂ Home", true) { buildScreen() }
         quickItem("▤ PDF Tools") { showPdfTools() }
         quickItem("▧ Studio") { showImageStudio() }
-        quickItem("♛ Premium") { studioPremiumInfo() }
+        quickItem("Free tools") { studioPremiumInfo() }
         quickItem("▣ ID Photo") { showIdPhotoMenu() }
         quickItem("PDF Editor") { pdfEditorPicker.launch(arrayOf("application/pdf")) }
         quickItem("✍ Signature") { openSignatureEditor() }
@@ -2301,7 +2273,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHomeOverflowMenu(anchor: View) {
         val popup = PopupMenu(android.view.ContextThemeWrapper(this, R.style.DocNexaPopupMenuTheme), anchor)
-        popup.menu.add("Premium plans").setOnMenuItemClickListener { studioPremiumInfo(); true }
+        popup.menu.add("About Free edition").setOnMenuItemClickListener { studioPremiumInfo(); true }
         popup.menu.add("Favourite documents").setOnMenuItemClickListener { showFavouriteDocs(); true }
         popup.menu.add("Google Drive & Backup").setOnMenuItemClickListener { showDriveBackupHub(); true }
         popup.menu.add("PDF / JPG").setOnMenuItemClickListener {
@@ -2414,9 +2386,7 @@ class MainActivity : AppCompatActivity() {
         privacyGateDialog?.dismiss()
         privacyGateDialog = null
         privacyWindows.clear()
-        billingHandler.removeCallbacks(billingRefreshTask)
-        billingReadyCallbacks.clear()
-        playBillingClient?.endConnection()
+
         premiumAdDisposers.toList().forEach { it() }
         exportResultDialog?.dismiss()
         invoiceReadyDialog?.dismiss()
@@ -2630,7 +2600,7 @@ class MainActivity : AppCompatActivity() {
         }
         val signedIn = cloudToken().isNotBlank() && signedInUserId() != "guest"
         val signedInEmail = if (signedIn) prefs.getString("cloud_email", "").orEmpty() else ""
-        val premium = hasVerifiedPremium()
+
         val online = isInternetAvailable()
         val driveEmail = prefs.getString(accountPrefKey("drive_last_email"), "").orEmpty()
         fun ripple(surface: android.graphics.drawable.Drawable, light: Boolean = false) =
@@ -2686,7 +2656,7 @@ class MainActivity : AppCompatActivity() {
             gravity=Gravity.CENTER;setPadding(dp(7),dp(7),dp(7),dp(7));background=rounded(bg,10)
         }
         statuses.addView(chip(if(online)"● Online" else "● Offline",if(online)0xFFB7F2CE.toInt() else 0xFFFFD4BE.toInt(),0x26FFFFFF),LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=dp(4)})
-        statuses.addView(chip(if(premium)"Premium active" else "Free plan",if(premium)0xFFFFD66B.toInt() else 0xFFDCE8FF.toInt(),0x26FFFFFF),LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(4)})
+        statuses.addView(chip("Free tools",0xFFDCE8FF.toInt(),0x26FFFFFF),LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(4)})
         hero.addView(statuses);hero.addView(gap(10))
         val authActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         authActions.addView(nativeButton(this,ButtonRole.Primary).apply{
@@ -2698,22 +2668,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener{drawer.dismiss();if(signedIn)confirmCloudSignOut() else showCloudLoginDialog(startWithSignup=true)}
         },LinearLayout.LayoutParams(0,-2,1f))
         hero.addView(authActions);addCard(hero)
-        val membership=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(12),dp(14),dp(12),dp(14));minimumHeight=dp(82)
-            background=ripple(gradient(0xFF173578.toInt(),0xFF633CB2.toInt(),16),true)
-            isClickable=true;isFocusable=true
-            setOnClickListener{drawer.dismiss();studioPremiumInfo()}
-        }
-        membership.addView(FrameLayout(this).apply{
-            background=rounded(0x33FFFFFF,12)
-            addView(homeHeaderGlyph("crown"),FrameLayout.LayoutParams(-1,-1))
-        },LinearLayout.LayoutParams(dp(44),dp(48)))
-        val membershipCopy=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),0,dp(4),0)}
-        membershipCopy.addView(label(if(premium)"Premium membership" else "Upgrade to Premium",16f,0xFFFFFFFF.toInt(),true))
-        membershipCopy.addView(label(if(premium)"Manage your subscription" else "Ad-free • Advanced PDF • Pro tools",11f,0xFFE6DCFF.toInt()))
-        membership.addView(membershipCopy,LinearLayout.LayoutParams(0,-2,1f))
-        membership.addView(label("›",24f,0xFFFFD66B.toInt(),true));addCard(membership)
         var activeSection:LinearLayout=menu
         fun section(title:String,initiallyExpanded:Boolean=false) {
             val card=LinearLayout(this).apply{
@@ -2777,10 +2731,7 @@ class MainActivity : AppCompatActivity() {
         item("✍","Signature","Create your signature"){openSignatureEditor()}
         item("▦","QR Scanner","Scan QR codes"){showQrScanner()}
         item("▦","QR Generator","Create QR codes"){showQrGenerator()}
-        section("Membership")
-        item("♛","Compare plans","Explore Free and Premium"){studioPremiumInfo()}
-        item("↻","Restore purchase","Recover eligible membership"){if(cloudToken().isBlank())showCloudLoginDialog() else refreshPlayPurchases(true)}
-        item("⚙","Manage subscription","Open Google Play billing"){managePlaySubscription()}
+
         section("Other")
         item("?","Help and FAQ","Answers and guidance"){showHelpAndFaq()}
         item("✉","Contact us","Get in touch with support"){openFeedbackEmail(false)}
@@ -2926,7 +2877,7 @@ class MainActivity : AppCompatActivity() {
             6. Advertising
             DocNexa contains Google Mobile Ads, including native ads. Google and its advertising partners may process device identifiers, IP-derived approximate location, ad interactions and advertising information to deliver, measure and protect ads, subject to device settings and Google's policies.
 
-            Optional subscriptions use Google Play Billing. Purchase tokens and account identifiers are sent to our verification service. Manage or cancel subscriptions in Google Play. Google Drive exports are optional and remain in your Google account until you remove them.
+            The OPPO Free edition contains Google AdMob ads and does not offer subscriptions. Online AI uses per-account and service-wide UTC daily usage counters. Google Drive exports are optional and remain in your Google account until you remove them.
 
             7. Sharing, retention and deletion
             The app does not share a document with another person unless you choose an export/share action. Local files remain until you delete them, clear app data or uninstall the app. Exported copies may remain in other apps or folders. Cloud files remain until deleted through account features or account deletion. Service providers may retain diagnostics and advertising data under their own policies.
@@ -3061,8 +3012,7 @@ class MainActivity : AppCompatActivity() {
                         .putString("cloud_user_id", result.userId)
                         .putString("cloud_email", result.email)
                         .apply()
-                    clearPremiumVerification();billingCheckGeneration++
-                    refreshPlayPurchases(false)
+
                     Toast.makeText(this, "Welcome to DocNexa Cloud.", Toast.LENGTH_LONG).show()
                     syncCloudNow()
                 }
@@ -3326,8 +3276,7 @@ class MainActivity : AppCompatActivity() {
                             .putString("cloud_user_id", result.userId)
                             .putString("cloud_email", email).apply()
                         dialog.dismiss()
-                        clearPremiumVerification();billingCheckGeneration++
-                        refreshPlayPurchases(false)
+
                         Toast.makeText(this, "Welcome to DocNexa Cloud.", Toast.LENGTH_LONG).show()
                         syncCloudNow()
                     } else if (signUp) {
@@ -3942,7 +3891,7 @@ class MainActivity : AppCompatActivity() {
                     .remove("cloud_user_id")
                     .remove("cloud_email")
                     .apply()
-                clearPremiumVerification();billingCheckGeneration++
+
                 lastPdf = null
                 pendingDocumentNotification = null
                 pendingDocumentUri = null
@@ -3959,7 +3908,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Delete DocNexa account permanently?")
             .setMessage(
                 "This permanently deletes your DocNexa Cloud account and PDFs synced to DocNexa Cloud. " +
-                    "Local files and Locker copies are not deleted automatically; they may become inaccessible after account deletion. Export anything you want to keep first. Cancel any active Google Play subscription separately. This action cannot be undone."
+                    "Local files and Locker copies are not deleted automatically; they may become inaccessible after account deletion. Export anything you want to keep first. This action cannot be undone."
             )
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue") { _, _ ->
@@ -3976,7 +3925,7 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed && owner == signedInUserId()) {
                                 closeLocker()
-                                clearPremiumVerification(); billingCheckGeneration++
+
                                 pendingDocumentNotification = null
                                 pendingDocumentUri = null
                                 androidx.core.app.NotificationManagerCompat.from(this).cancel(2101)
@@ -4186,9 +4135,6 @@ class MainActivity : AppCompatActivity() {
             panel.addView(row)
         }
 
-        section("MEMBERSHIP")
-        setting("♛", "DocNexa Premium", if(hasVerifiedPremium()) "Active • manage your subscription" else "Compare Free, Monthly and Yearly plans") { studioPremiumInfo() }
-        setting("↻", "Restore Purchase", "Check your Google Play membership") { if(cloudToken().isBlank()) showCloudLoginDialog() else refreshPlayPurchases(true) }
         section("CLOUD STORAGE & BACKUP")
         setting("☁", "Google Drive & Backup", "Import, save and restore selected files") { showDriveBackupHub() }
         val lastCloud=prefs.getLong(accountPrefKey("cloud_last_sync"),0L)
@@ -4776,7 +4722,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showPdfImageExportOptions(uri: Uri, firstOnly: Boolean) {
-        val options = arrayOf("JPEG • up to 200 DPI", "PNG • up to 300 DPI (lossless)", "JPEG • up to 300 DPI", if (hasVerifiedPremium()) "PNG • up to 600 DPI (Premium)" else "PNG • up to 600 DPI (Premium locked)")
+        val options = arrayOf("JPEG • up to 200 DPI", "PNG • up to 300 DPI (lossless)", "JPEG • up to 300 DPI", "PNG • up to 600 DPI")
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -4814,7 +4760,7 @@ class MainActivity : AppCompatActivity() {
                 val mime = if (png) "image/png" else "image/jpeg"
                 val stamp = System.currentTimeMillis()
                 for (index in 0 until count) {
-                    if (premium && !hasVerifiedPremium()) error("Premium verification expired. Previously exported pages are retained.")
+                    if (premium && !hasAdvancedToolsAccess()) error("Premium verification expired. Previously exported pages are retained.")
                     renderer.openPage(index).use { page ->
                         val dimensions = NativeExportPlan.pdfDimensions(page.width, page.height, dpi, 7680, exportPixelBudget(36_000_000L, 8L))
                         capped = capped || dimensions.limited
@@ -5394,7 +5340,7 @@ class MainActivity : AppCompatActivity() {
      * The ad is inserted between Quick Access and the PDF Tools grid.
      */
     private fun addNativeAdCard(parent: LinearLayout, insertIndex: Int = parent.childCount): () -> Unit {
-        if (!adsConsentAllowed || hasVerifiedPremium() || !isInternetAvailable() || appLockRequired()) return {}
+        if (!adsConsentAllowed || !isInternetAvailable() || appLockRequired()) return {}
         val disposed = AtomicBoolean(false)
         var displayedAd: NativeAd? = null
         var displayedAdView: NativeAdView? = null
@@ -5416,12 +5362,12 @@ class MainActivity : AppCompatActivity() {
 
         val loader = AdLoader.Builder(this, getString(R.string.native_ad_unit_id))
             .forNativeAd { nativeAd ->
-                if (disposed.get() || !adsConsentAllowed || hasVerifiedPremium() || !isInternetAvailable() || appLockRequired() || isFinishing || isDestroyed || !slot.isAttachedToWindow) {
+                if (disposed.get() || !adsConsentAllowed || !isInternetAvailable() || appLockRequired() || isFinishing || isDestroyed || !slot.isAttachedToWindow) {
                     nativeAd.destroy()
                     return@forNativeAd
                 }
                 runOnUiThread {
-                    if (disposed.get() || !adsConsentAllowed || hasVerifiedPremium() || !isInternetAvailable() || appLockRequired() || isFinishing || isDestroyed || !slot.isAttachedToWindow) {
+                    if (disposed.get() || !adsConsentAllowed || !isInternetAvailable() || appLockRequired() || isFinishing || isDestroyed || !slot.isAttachedToWindow) {
                         nativeAd.destroy()
                         return@runOnUiThread
                     }
@@ -6072,7 +6018,7 @@ class MainActivity : AppCompatActivity() {
             contentDescription="Back to Home"; setPadding(dp(10),dp(5),dp(18),dp(5)); setOnClickListener { buildScreen() }
         })
         header.addView(label("Image Studio",20f,android.graphics.Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(label("♛ PRO",12f,0xFFFFD66B.toInt(),true).apply {
+        header.addView(label("FREE",12f,0xFFFFD66B.toInt(),true).apply {
             setPadding(dp(8),dp(8),dp(8),dp(8)); setOnClickListener { studioPremiumInfo() }
         })
         root.addView(header)
@@ -6084,13 +6030,13 @@ class MainActivity : AppCompatActivity() {
         banner.addView(gap(6)); banner.addView(label("Create. Convert. Enhance.",22f,android.graphics.Color.WHITE,true))
         banner.addView(gap(5)); banner.addView(label("Private, on-device image processing and high-quality exports",12f,0xFFE5EDFF.toInt()))
         body.addView(banner); body.addView(gap(12))
-        body.addView(membershipHomeCard()); body.addView(gap(12))
+
         data class StudioTile(val title:String,val description:String,val icon:String,val group:String,val action:()->Unit)
         val tiles = listOf(
             StudioTile("Format Converter","JPG, PNG, WebP, BMP","⇄","Convert"){studioConvertPicker.launch(arrayOf("image/*"))},
             StudioTile("Resize Image","Custom dimensions","↔","Edit"){studioResizePicker.launch(arrayOf("image/*"))},
             StudioTile("Remove Background","Transparent PNG • Edge refinement","✦","AI"){studioBgPicker.launch(arrayOf("image/*"))},
-            StudioTile("Image Upscaler",if(hasVerifiedPremium())"HD / 2K / 4K / 8K" else "HD / 2K • 4K / 8K Pro","4K","Edit"){studioUpscalePicker.launch(arrayOf("image/*"))},
+            StudioTile("Image Upscaler","HD / 2K / 4K / 8K","4K","Edit"){studioUpscalePicker.launch(arrayOf("image/*"))},
             StudioTile("Image Enhancer","Contrast and text clarity","◐","Edit"){enhanceDocumentPicker.launch(arrayOf("image/*"))},
             StudioTile("Compress Image","Target KB / MB","↓","Convert"){studioCompressPicker.launch(arrayOf("image/*"))},
             StudioTile("Crop & Rotate","Adjust image framing","▧","Edit"){studioCropPicker.launch(arrayOf("image/*"))},
@@ -6118,7 +6064,7 @@ class MainActivity : AppCompatActivity() {
             filtered.chunked(2).forEach { pair ->
                 val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
                 pair.forEach { item ->
-                    row.addView(toolCard(if(item.title in premiumStudioTools) item.title+" • PRO" else item.title,if(item.title=="Remove Background")"Transparent PNG • PRO export" else item.description,item.icon,0xFF3478F6.toInt()) { if(item.title !in premiumStudioTools || requirePremiumTool(item.title)) item.action() },LinearLayout.LayoutParams(0,dp(128),1f).apply { setMargins(dp(4),dp(4),dp(4),dp(4)) })
+                    row.addView(toolCard(item.title,item.description,item.icon,0xFF3478F6.toInt()) { item.action() },LinearLayout.LayoutParams(0,dp(128),1f).apply { setMargins(dp(4),dp(4),dp(4),dp(4)) })
                 }
                 if(pair.size==1) row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
                 grid.addView(row)
@@ -6138,441 +6084,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val premiumAdDisposers = mutableListOf<() -> Unit>()
-    private val billingHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var playBillingClient: BillingClient? = null
-    private var billingConnecting = false
-    private val billingReadyCallbacks = mutableListOf<() -> Unit>()
-    private var billingChecking = false
-    private var billingCheckoutPreparing = false
-    private var billingCheckGeneration = 0
-    @Volatile private var verifiedPremiumUser = ""
-    @Volatile private var verifiedPremiumUntil = 0L
-    @Volatile private var verifiedPremiumElapsedUntil = 0L
-    private var billingQueuedRefresh = false
-    private var billingQueuedNotify = false
-    private fun clearPremiumVerification(){
-        verifiedPremiumUser="";verifiedPremiumUntil=0L;verifiedPremiumElapsedUntil=0L
-    }
-    private fun finishBillingCheck(){
-        billingChecking=false
-        if(billingQueuedRefresh){
-            val notify=billingQueuedNotify
-            billingQueuedRefresh=false;billingQueuedNotify=false
-            billingHandler.post{refreshPlayPurchases(notify)}
-        }
-    }
-    private var premiumDialog: AlertDialog? = null
-    private val premiumProduct = "docnexa_premium"
-    private val premiumPlans = listOf("premium-monthly", "premium-yearly")
-    private val billingRefreshTask = object : Runnable {
-        override fun run() {
-            if (isFinishing || isDestroyed) return
-            if (verifiedPremiumUser.isNotBlank() && (!hasVerifiedPremium())) {
-                clearPremiumVerification()
-                refreshMembershipLabels()
-                buildScreen()
-            }
-            refreshPlayPurchases(false)
-            billingHandler.postDelayed(this, 60_000L)
-        }
-    }
-
-    private val premiumPdfTools = setOf("PDF Compare", "PDF to Excel", "PDF to PowerPoint", "Searchable OCR PDF", "Batch Document Studio")
-    private val premiumStudioTools = setOf("Batch Converter", "Background Changer")
-    private fun requirePremiumTool(feature: String): Boolean {
-        if (hasVerifiedPremium()) return true
-        studioPremiumInfo(feature)
-        return false
-    }
-    private fun openPdfCatalogTool(tool: PdfTool) {
-        if (tool.title !in premiumPdfTools || requirePremiumTool(tool.title)) tool.action()
-    }
-    private fun pdfCatalogTitle(title: String): String =
-        if (title in premiumPdfTools) "$title • PRO" else title
-
-    private fun hasVerifiedPremium(): Boolean =
-        verifiedPremiumUser.isNotBlank() && verifiedPremiumUser == signedInUserId() &&
-            verifiedPremiumUntil > System.currentTimeMillis() &&
-            verifiedPremiumElapsedUntil > android.os.SystemClock.elapsedRealtime()
+    // OPPO Free edition: local advanced tools never require a paid entitlement.
+    private fun hasAdvancedToolsAccess(): Boolean = true
+    private fun requirePremiumTool(feature: String): Boolean = hasAdvancedToolsAccess()
+    private fun openPdfCatalogTool(tool: PdfTool) = tool.action()
+    private fun pdfCatalogTitle(title: String): String = title
 
     override fun onResume() {
         super.onResume()
         startStrictOnlineMode()
-        refreshPlayPurchases(false)
-        billingHandler.removeCallbacks(billingRefreshTask)
-        billingHandler.postDelayed(billingRefreshTask, 60_000L)
     }
-
     override fun onStop() {
         closeLocker()
         if(appLockEnabled() && credentialOperation==null) appLockUnlocked=false
         super.onStop()
     }
-
     override fun onPause() {
         stopStrictOnlineMonitoring()
-        billingHandler.removeCallbacks(billingRefreshTask)
         super.onPause()
     }
 
-    private fun connectPlayBilling(onReady: (() -> Unit)? = null) {
-        if (isFinishing || isDestroyed) return
-        val client = playBillingClient ?: BillingClient.newBuilder(this)
-            .setListener { result, purchases ->
-                runOnUiThread {
-                    when (result.responseCode) {
-                        BillingClient.BillingResponseCode.OK -> {
-                            if (purchases.orEmpty().any { it.purchaseState == Purchase.PurchaseState.PENDING }) {
-                                Toast.makeText(this, "Payment pending. Premium unlocks after payment verification.", Toast.LENGTH_LONG).show()
-                            }
-                            refreshPlayPurchases(true)
-                        }
-                        BillingClient.BillingResponseCode.USER_CANCELED -> Unit
-                        BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> refreshPlayPurchases(true)
-                        else -> Toast.makeText(this, "Google Play purchase unavailable. Try again later.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-            .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
-            .enableAutoServiceReconnection()
-            .build().also { playBillingClient = it }
-        if (client.isReady) { onReady?.invoke(); return }
-        if (onReady != null) billingReadyCallbacks.add(onReady)
-        if (billingConnecting) return
-        billingConnecting = true
-        client.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(result: BillingResult) {
-                runOnUiThread {
-                    billingConnecting = false
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    val callbacks = billingReadyCallbacks.toList()
-                    billingReadyCallbacks.clear()
-                    if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                        callbacks.forEach { it() }
-                        if (callbacks.isEmpty()) refreshPlayPurchases(false)
-                    } else if (callbacks.isNotEmpty()) Toast.makeText(this@MainActivity, "Google Play Billing is unavailable. Plan details are still visible.", Toast.LENGTH_LONG).show()
-                }
-            }
-            override fun onBillingServiceDisconnected() { runOnUiThread { billingConnecting = false; billingReadyCallbacks.clear() } }
-        })
-    }
-
-    private fun refreshPlayPurchases(notify: Boolean) {
-        if (isFinishing || isDestroyed) return
-        if(billingChecking){billingQueuedRefresh=true;billingQueuedNotify=billingQueuedNotify||notify;return}
-        if(!isInternetAvailable()){
-            if(notify)Toast.makeText(this,"Connect to the internet to verify membership.",Toast.LENGTH_LONG).show()
-            return
-        }
-        val user = signedInUserId()
-        val auth = cloudToken()
-        if (user == "guest" || auth.isBlank()) {
-            clearPremiumVerification()
-            refreshMembershipLabels()
-            if (notify) Toast.makeText(this, "Sign in to restore your membership.", Toast.LENGTH_LONG).show()
-            return
-        }
-        connectPlayBilling {
-            val client = playBillingClient ?: return@connectPlayBilling
-            if (billingChecking){billingQueuedRefresh=true;billingQueuedNotify=billingQueuedNotify||notify;return@connectPlayBilling}
-            if(user!=signedInUserId()||auth!=cloudToken())return@connectPlayBilling
-            billingChecking = true
-            val generation = ++billingCheckGeneration
-            client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { result, purchases ->
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) { billingChecking = false; return@runOnUiThread }
-                    if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-                        finishBillingCheck()
-                        if (notify) Toast.makeText(this, "Could not check purchases. Try Restore Purchase again.", Toast.LENGTH_LONG).show()
-                        return@runOnUiThread
-                    }
-                    val pending=purchases.any{it.purchaseState==Purchase.PurchaseState.PENDING && premiumProduct in it.products}
-                    val tokens = purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && premiumProduct in it.products }.map { it.purchaseToken }.distinct()
-                    Thread {
-                        var expiry = 0L
-                        var unavailable = false
-                        for (token in tokens) {
-                            try {
-                                val verified = SupabaseCloud.playBilling(auth, "verify", token)
-                                if (verified.optBoolean("active")) expiry = maxOf(expiry, verified.optLong("expiresAt"))
-                            } catch (_: Exception) { unavailable = true }
-                        }
-                        runOnUiThread {
-                            finishBillingCheck()
-                            if (isFinishing || isDestroyed || generation != billingCheckGeneration || user != signedInUserId() || auth!=cloudToken()) return@runOnUiThread
-                            val wasPremium = verifiedPremiumUser == user && verifiedPremiumUser.isNotBlank()
-                            if (expiry > System.currentTimeMillis()) {
-                                verifiedPremiumUser = user
-                                val lease=(expiry-System.currentTimeMillis()).coerceIn(0L,5*60_000L)
-                                verifiedPremiumUntil = System.currentTimeMillis()+lease
-                                verifiedPremiumElapsedUntil=android.os.SystemClock.elapsedRealtime()+lease
-                                premiumAdDisposers.toList().forEach { it() }
-                            } else if (!unavailable) {
-                                clearPremiumVerification()
-                            }
-                            refreshMembershipLabels()
-                            if (wasPremium && !hasVerifiedPremium()) buildScreen()
-                            if (notify) {
-                                val message = when {
-                                    hasVerifiedPremium() -> "Premium active • Ads removed"
-                                    unavailable -> "Purchase verification unavailable. Please restore again later."
-                                    pending -> "Payment pending. Premium unlocks after successful verification."
-                                    else -> "No active verified membership found."
-                                }
-                                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                                if (hasVerifiedPremium()) premiumDialog?.dismiss()
-                            }
-                        }
-                    }.start()
-                }
-            }
-        }
-    }
-
-    private fun managePlaySubscription() {
-        val url = "https://play.google.com/store/account/subscriptions?sku=$premiumProduct&package=$packageName"
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure {
-            Toast.makeText(this, "Open Google Play Store to manage your subscription.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private val membershipLabels = mutableListOf<java.lang.ref.WeakReference<TextView>>()
-    private val headerMembershipLabels = mutableListOf<java.lang.ref.WeakReference<TextView>>()
-
-    private fun refreshMembershipLabels() {
-        val headerIterator = headerMembershipLabels.iterator()
-        while (headerIterator.hasNext()) {
-            val view = headerIterator.next().get()
-            if (view == null) headerIterator.remove()
-            else view.text = if (hasVerifiedPremium()) "PRO Active" else "Premium"
-        }
-        val iterator = membershipLabels.iterator()
-        while(iterator.hasNext()) {
-            val view = iterator.next().get()
-            if(view == null) iterator.remove()
-            else view.text = if(hasVerifiedPremium()) "PREMIUM ACTIVE • Manage plan" else "FREE PLAN • Explore Premium"
-        }
-    }
-
-    private fun membershipHomeCard(): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(13), dp(16), dp(13))
-            background = royalHeader(20)
-            elevation = dp(2).toFloat()
-            isClickable = true; isFocusable = true
-            setOnClickListener { studioPremiumInfo() }
-        }
-        val badge = label(if(hasVerifiedPremium()) "PREMIUM ACTIVE • Manage plan" else "FREE PLAN • Explore Premium", 10.5f, 0xFFFFD66B.toInt(), true)
-        membershipLabels.add(java.lang.ref.WeakReference(badge))
-        card.addView(badge); card.addView(gap(5))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        text.addView(label("♛ DocNexa Premium", 19f, android.graphics.Color.WHITE, true))
-        text.addView(gap(4))
-        text.addView(label("No ads • Advanced PDF tools • 4K / 8K images", 11f, 0xFFE3E9FF.toInt()))
-        row.addView(text,LinearLayout.LayoutParams(0,-2,1f))
-        row.addView(label("›",28f,0xFFFFD66B.toInt(),true))
-        card.addView(row); card.addView(gap(8))
-        card.addView(label("Compare Free, Monthly & Yearly plans  →",12f,0xFFFFFFFF.toInt(),true))
-        return card
-    }
-
     private fun studioPremiumInfo(feature: String = "") {
-        premiumDialog?.dismiss()
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=royalPage() }
-        val toolbar=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(10),dp(8),dp(12),dp(8));background=royalHeader(0)
-        }
-        toolbar.addView(label("‹",30f,0xFFFFFFFF.toInt(),true).apply {
-            gravity=Gravity.CENTER;minimumHeight=dp(48);minimumWidth=dp(48)
-            contentDescription="Close membership";isClickable=true;isFocusable=true
-            setOnClickListener{premiumDialog?.dismiss()}
-        })
-        val toolbarCopy=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
-        toolbarCopy.addView(label("Plans & Membership",18f,0xFFFFFFFF.toInt(),true))
-        toolbarCopy.addView(label("DocNexa Premium",11f,0xFFDCEAFF.toInt()))
-        toolbar.addView(toolbarCopy,LinearLayout.LayoutParams(0,-2,1f))
-        toolbar.addView(label("♛",26f,0xFFFFD66B.toInt(),true))
-        root.addView(toolbar)
-        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(24)) }
-        val hero=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18))
-            background=royalHeader(24);elevation=dp(3).toFloat()
-        }
-        hero.addView(label("♛  DOCNEXA PREMIUM",12f,0xFFFFD66B.toInt(),true))
-        hero.addView(gap(8))
-        hero.addView(label(if(hasVerifiedPremium()) "Your Premium workspace" else "Unlock your full potential",24f,0xFFFFFFFF.toInt(),true))
-        hero.addView(gap(6))
-        hero.addView(label("Ad-free workspace • Advanced PDF tools • 4K / 8K image export",13f,0xFFE4EEFF.toInt()))
-        if(feature.isNotBlank()) {
-            hero.addView(gap(8));hero.addView(label("$feature requires Premium",13f,0xFFFFD66B.toInt(),true))
-        }
-        panel.addView(hero);panel.addView(gap(14))
-        fun section(title:String){panel.addView(label(title,16f,0xFF172B4D.toInt(),true));panel.addView(gap(8))}
-        val freeCard=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(12),dp(15),dp(12));background=royalCard(18)
-        }
-        freeCard.addView(label(if(hasVerifiedPremium())"FREE • BASIC ACCESS" else "FREE • CURRENT PLAN",11f,0xFF155DCF.toInt(),true))
-        freeCard.addView(label("Free",22f,0xFF172B4D.toInt(),true))
-        freeCard.addView(label("Core scanning, editing, PDF and image tools with ads.",12f,0xFF52698A.toInt()))
-        panel.addView(freeCard);panel.addView(gap(14))
-        val comparison=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=rounded(0xFFFFFFFF.toInt(),14,0xFFDCE6F5.toInt());setPadding(dp(10),dp(6),dp(10),dp(6))}
-        fun row(name:String,free:String,pro:String,heading:Boolean=false){
-            val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(7),0,dp(7))}
-            line.addView(label(name,11.5f,0xFF263957.toInt(),heading),LinearLayout.LayoutParams(0,-2,1.9f))
-            line.addView(label(free,11f,0xFF64748B.toInt(),heading).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f))
-            line.addView(label(pro,11f,0xFF16754A.toInt(),true).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f))
-            comparison.addView(line)
-            comparison.addView(View(this).apply{setBackgroundColor(0xFFEAF0F8.toInt())},LinearLayout.LayoutParams(-1,dp(1)))
-        }
-        row("FEATURE","FREE","PRO",true)
-        row("Scan & high-quality PDF","✓","✓")
-        row("Edit, merge, sign & print","✓","✓")
-        row("Format / resize / compress","✓","✓")
-        row("HD & 2K image export","✓","✓")
-        row("PDF to Excel / PowerPoint","—","✓")
-        row("PDF Compare / OCR PDF","—","✓")
-        row("Batch document / image tools","—","✓")
-        row("AI background removal","Preview","Export")
-        row("Background changer","—","✓")
-        row("4K / 8K image scaling","—","✓")
-        row("Custom resize above 2048 px","—","✓")
-        row("PDF image export up to 300 DPI","✓","✓")
-        row("PDF image export up to 600 DPI*","—","✓")
-        row("Bill / invoice PDF","✓","✓")
-        row("Premium invoice styles / logo","—","✓")
-        row("Customer / product records","—","✓")
-        row("Billing reports / CSV","—","✓")
-        row("Google Drive manual backup","✓","✓")
-        row("Google Drive batch backup","—","✓")
-        row("Native ads","Shown","None")
-        section("Choose your membership")
-        val planButtons=mutableMapOf<String,Button>()
-        val planPrices=mutableMapOf<String,TextView>()
-        val planHints=mutableMapOf<String,TextView>()
-        premiumPlans.forEach { plan ->
-            val monthly=plan=="premium-monthly"
-            val card=LinearLayout(this).apply{
-                orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12))
-                background=if(monthly)royalCard(20) else rounded(0xFFEAF2FF.toInt(),20,0xFF80AEF8.toInt());elevation=dp(2).toFloat()
-            }
-            card.addView(label(if(monthly)"MONTHLY PREMIUM • 1 MONTH" else "YEARLY PREMIUM • 12 MONTHS",12f,0xFF155DCF.toInt(),true))
-            card.addView(gap(6))
-            val price=label("Checking Google Play price…",20f,0xFF172B4D.toInt(),true)
-            val hint=label("Auto-renewing • Price shown when available",11f,0xFF64748B.toInt())
-            card.addView(price);card.addView(hint);card.addView(gap(5))
-            card.addView(label("✓ No ads     ✓ All Premium tools",12f,0xFF263957.toInt()))
-            card.addView(gap(4))
-            card.addView(label("✓ High-resolution exports",12f,0xFF263957.toInt()))
-            val button=nativeButton(this, ButtonRole.Primary).apply{text="Checking availability…";isAllCaps=false;isEnabled=false;minHeight=dp(48)}
-            card.addView(button,LinearLayout.LayoutParams(-1,-2))
-            planButtons[plan]=button;planPrices[plan]=price;planHints[plan]=hint
-            panel.addView(card);panel.addView(gap(12))
-        }
-        val message=label(if(hasVerifiedPremium())"Your active membership unlocks Premium tools." else "Live prices are provided by Google Play when available. No payment is collected before activation.",12f,0xFF64748B.toInt())
-        panel.addView(message);panel.addView(gap(12))
-        section("Compare Free & Premium")
-        panel.addView(comparison);panel.addView(gap(12))
-        panel.addView(label("Subscriptions renew automatically until canceled in Google Play. Prices, taxes and final terms are shown before purchase. High-resolution scaling does not recreate missing image detail. *PDF export resolution depends on page size and available memory.",11f,0xFF64748B.toInt()))
-        panel.addView(gap(10))
-        val scroll=ScrollView(this).apply{isFillViewport=true;addView(panel)}
-        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        val actions=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL;setPadding(dp(8),dp(4),dp(8),dp(6));background=royalCard(0)
-        }
-        actions.addView(nativeButton(this,ButtonRole.Secondary).apply{
-            text="Restore purchase";setOnClickListener{
-                if(cloudToken().isBlank()){premiumDialog?.dismiss();showCloudLoginDialog()} else refreshPlayPurchases(true)
-            }
-        },LinearLayout.LayoutParams(0,-2,1f))
-        actions.addView(nativeButton(this,ButtonRole.Primary).apply{
-            text="Manage subscription";setOnClickListener{managePlaySubscription()}
-        },LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(actions)
-        val dialog=appDialog(true).setView(root).create()
-        premiumDialog=dialog
-        dialog.setOnDismissListener { if(premiumDialog===dialog) premiumDialog=null }
-        dialog.show()
-        if(hasVerifiedPremium()){
-            planPrices.values.forEach { it.text="Membership active" }
-            planHints.values.forEach { it.text="View billing details in Google Play" }
-            planButtons.values.forEach { it.text="Manage current plan";it.isEnabled=true;it.setOnClickListener{managePlaySubscription()} }
-            return
-        }
-        root.postDelayed({
-            if(dialog.isShowing && planButtons.values.none{it.isEnabled} && planPrices.values.any{it.text.toString().startsWith("Checking")}) {
-                message.text="Google Play pricing is not available yet. Reopen Plans to retry."
-                planPrices.values.filter{it.text.toString().startsWith("Checking")}.forEach{it.text="Price unavailable"}
-                planButtons.values.filter{!it.isEnabled}.forEach{it.text="Not available"}
-            }
-        },15000L)
-        connectPlayBilling {
-            val client=playBillingClient ?: return@connectPlayBilling
-            val product=QueryProductDetailsParams.Product.newBuilder().setProductId(premiumProduct).setProductType(BillingClient.ProductType.SUBS).build()
-            client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()) { result, details ->
-                runOnUiThread {
-                    if(!dialog.isShowing || isFinishing || isDestroyed) return@runOnUiThread
-                    val item=details.productDetailsList.firstOrNull{it.productId==premiumProduct}
-                    if(result.responseCode!=BillingClient.BillingResponseCode.OK || item==null){
-                        message.text="Google Play plans are not available on this installation. No payment can be started."
-                        planPrices.values.forEach { it.text="Price unavailable" }
-                        planButtons.values.forEach { it.text="Not available"; it.isEnabled=false }
-                        return@runOnUiThread
-                    }
-                    message.text="Choose an available auto-renewing plan. Sign in before checkout."
-                    val offers=item.subscriptionOfferDetails.orEmpty().filter{it.offerId==null && it.basePlanId in premiumPlans}
-                    premiumPlans.forEach { plan ->
-                        val offer=offers.firstOrNull{it.basePlanId==plan}
-                        if(offer==null){planPrices[plan]?.text="Price unavailable";planButtons[plan]?.text="Not available";return@forEach}
-                        val phase=offer.pricingPhases.pricingPhaseList.lastOrNull() ?: return@forEach
-                        val period=if(plan=="premium-monthly") "month" else "year"
-                        planPrices[plan]?.text=phase.formattedPrice+" / "+period
-                        planHints[plan]?.text="Price from Google Play"
-                        val button=planButtons[plan] ?: return@forEach
-                        button.text=if(cloudToken().isBlank())"Sign in to subscribe" else "Continue with "+if(period=="month")"Monthly" else "Yearly"
-                        button.isEnabled=true
-                        button.setOnClickListener {
-                            if(cloudToken().isBlank()){dialog.dismiss();showCloudLoginDialog()}
-                            else { button.isEnabled=false;beginVerifiedPurchase(dialog,button,item,offer.offerToken,plan) }
-                        }
-                    }
-                    if(offers.isEmpty())message.text="No eligible active base plans found."
-                }
-            }
-        }
-    }
-
-    private fun beginVerifiedPurchase(dialog:AlertDialog,button:Button,product:ProductDetails,offerToken:String,plan:String){
-        val account=signedInUserId();val auth=cloudToken()
-        if(account=="guest"||auth.isBlank()){button.isEnabled=true;return}
-        if(billingCheckoutPreparing){button.isEnabled=true;Toast.makeText(this,"Checkout is already being prepared.",Toast.LENGTH_SHORT).show();return}
-        billingCheckoutPreparing=true
-        button.text="Checking secure checkout…"
-        Thread {
-            val ready=runCatching{
-                val response=SupabaseCloud.playBilling(auth,"ready")
-                val active=response.optJSONArray("activePlans")
-                response.optBoolean("ready") && active!=null && (0 until active.length()).any{active.optString(it)==plan}
-            }.getOrDefault(false)
-            runOnUiThread {
-                billingCheckoutPreparing=false
-                if(isFinishing||isDestroyed||!dialog.isShowing)return@runOnUiThread
-                button.isEnabled=true
-                button.text="Continue with Google Play"
-                if(!ready || account!=signedInUserId() || auth!=cloudToken() || !isInternetAvailable()){
-                    Toast.makeText(this,"Secure subscription service is not activated. No payment collected.",Toast.LENGTH_LONG).show()
-                    return@runOnUiThread
-                }
-                if(appLockRequired()||!onlineForeground)return@runOnUiThread
-                if(hasVerifiedPremium()){managePlaySubscription();return@runOnUiThread}
-                val id=MessageDigest.getInstance("SHA-256").digest(account.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
-                val params=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product).setOfferToken(offerToken).build()
-                val result=playBillingClient?.launchBillingFlow(this,BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(params)).setObfuscatedAccountId(id).build())
-                if(result?.responseCode!=BillingClient.BillingResponseCode.OK)Toast.makeText(this,"Could not start Google Play checkout.",Toast.LENGTH_LONG).show()
-            }
-        }.start()
+        appDialog().setTitle("DocNexa Free")
+            .setMessage("All local document and image tools are free. This OPPO edition is supported by Google AdMob ads. Online AI requires sign-in and has a daily usage limit.")
+            .setPositiveButton("OK", null).show()
     }
 
     private fun studioEncode(bitmap:Bitmap,format:String,quality:Int=95):ByteArray {
@@ -6633,13 +6168,13 @@ class MainActivity : AppCompatActivity() {
             val dialog=appDialog().setTitle("Export preview").setView(panel).setNegativeButton("Close",null)
                 .setPositiveButton("Save ${format.uppercase(Locale.ROOT)}"){_,_->
                     if(owner!=signedInUserId()) Toast.makeText(this,"Account changed. Please create the image again.",Toast.LENGTH_LONG).show()
-                    else if(requiresPremium && !hasVerifiedPremium()) studioPremiumInfo("High-quality image export")
+                    else if(requiresPremium && !hasAdvancedToolsAccess()) studioPremiumInfo("High-quality image export")
                     else advancedToolJob("Saving image…") {
                         require(owner==signedInUserId()) { "Account changed. Please create the image again." }
-                        if(requiresPremium && !hasVerifiedPremium()) error("Premium verification required")
+                        if(requiresPremium && !hasAdvancedToolsAccess()) error("Premium verification required")
                         val file=PrivateDocumentStore.save(directory,"${prefix}_${System.currentTimeMillis()}.${format}"){out->
                             out.write(bytes)
-                            require(owner==signedInUserId() && (!requiresPremium || hasVerifiedPremium())){"Account or Premium access changed"}
+                            require(owner==signedInUserId() && (!requiresPremium || hasAdvancedToolsAccess())){"Account or Premium access changed"}
                         }
                         check(file.length()==bytes.size.toLong()){"Saved file size mismatch"}
                         runOnUiThread{if(!isFinishing&&!isDestroyed&&owner==signedInUserId()&&!appLockRequired())showExportSuccess(privateDocumentUri(file),file.name,studioMime(format))}
@@ -6661,17 +6196,17 @@ class MainActivity : AppCompatActivity() {
                 advancedToolJob("Converting images…"){
                     require(requestOwner==signedInUserId()){"Account changed"}
                     if(files.size==1) {
-                        val premium = hasVerifiedPremium()
+                        val premium = hasAdvancedToolsAccess()
                         studioResult(decodeImageSafely(files[0],if(premium) 4200 else 2048,minOf(exportPixelBudget(),if(premium) 12_000_000L else 4_000_000L)),"Converted",format,98,premium,requestOwner)
                     }
                     else {
                         val owner=signedInUserId()
-                        require(hasVerifiedPremium()) { "Premium verification required" }
+                        require(hasAdvancedToolsAccess()) { "Premium verification required" }
                         val target=PrivateDocumentStore.save(privateDocumentsDir(),"Converted_Images_"+System.currentTimeMillis()+".zip") { stream ->
                             ZipOutputStream(stream).use{zip->
                                 var total=0L
                                 files.forEachIndexed{index,uri->
-                                    require(owner==signedInUserId() && hasVerifiedPremium()) { "Account or Premium access changed" }
+                                    require(owner==signedInUserId() && hasAdvancedToolsAccess()) { "Account or Premium access changed" }
                                     val image=decodeImageSafely(uri,2048,minOf(4_000_000L,exportPixelBudget()))
                                     try{
                                         val data=studioEncode(image,format)
@@ -6680,7 +6215,7 @@ class MainActivity : AppCompatActivity() {
                                         zip.putNextEntry(ZipEntry("Image_${index+1}.$format"));zip.write(data);zip.closeEntry()
                                     }finally{image.recycle()}
                                 }
-                                require(owner==signedInUserId() && hasVerifiedPremium()) { "Account or Premium access changed" }
+                                require(owner==signedInUserId() && hasAdvancedToolsAccess()) { "Account or Premium access changed" }
                             }
                         }
                         runOnUiThread{if(!isFinishing&&!isDestroyed&&owner==signedInUserId())showExportSuccess(privateDocumentUri(target),target.name,"application/zip")}
@@ -6707,7 +6242,7 @@ class MainActivity : AppCompatActivity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             val width=w.text.toString().toIntOrNull()?:0;val height=h.text.toString().toIntOrNull()?:0
             if(width !in 1..4096 || height !in 1..4096 || width.toLong()*height > 16_000_000L){Toast.makeText(this,"Use 1–4096 px per side, up to 16 megapixels.",Toast.LENGTH_LONG).show();return@setOnClickListener}
-            if(maxOf(width,height)>2048 && !hasVerifiedPremium()){dialog.dismiss();studioPremiumInfo("High-resolution image resize");return@setOnClickListener}
+            if(maxOf(width,height)>2048 && !hasAdvancedToolsAccess()){dialog.dismiss();studioPremiumInfo("High-resolution image resize");return@setOnClickListener}
             dialog.dismiss();studioResize(uri,width,height,fit.isChecked)
         }
     }
@@ -6715,7 +6250,7 @@ class MainActivity : AppCompatActivity() {
     private fun studioResize(uri:Uri,width:Int,height:Int,fit:Boolean){
         advancedToolJob("Resizing image…"){
             val premium = maxOf(width,height)>2048
-            if(premium && !hasVerifiedPremium()) error("Premium verification required")
+            if(premium && !hasAdvancedToolsAccess()) error("Premium verification required")
             val budget = exportPixelBudget(16_000_000L, 8L)
             require(width.toLong()*height <= budget) { "Not enough memory for these dimensions. Choose a smaller size." }
             val source=decodeImageSafely(uri,if(premium) 4200 else 2048,minOf(budget,if(premium) 12_000_000L else 4_000_000L))
@@ -6783,7 +6318,7 @@ class MainActivity : AppCompatActivity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 if(owner!=signedInUserId()){dialog.dismiss();return@setOnClickListener}
                 if(!requireInternet("Image export"))return@setOnClickListener
-                if(requiresPremium&&!hasVerifiedPremium()){dialog.dismiss();studioPremiumInfo("High-quality image export");return@setOnClickListener}
+                if(requiresPremium&&!hasAdvancedToolsAccess()){dialog.dismiss();studioPremiumInfo("High-quality image export");return@setOnClickListener}
                 val selected=when(formats.checkedRadioButtonId){both.id->listOf("png","jpg");jpg.id->listOf("jpg");else->listOf("png")}
                 val jpegQuality=80+quality.progress
                 transferred=true;dialog.dismiss()
@@ -6794,7 +6329,7 @@ class MainActivity : AppCompatActivity() {
                         val stamp=SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(Date())
                         for(format in selected){
                             require(owner==signedInUserId()){"Account changed during export"}
-                            if(requiresPremium&&!hasVerifiedPremium())error("Premium verification required")
+                            if(requiresPremium&&!hasAdvancedToolsAccess())error("Premium verification required")
                             val encoded=if(format=="jpg"&&bitmap.hasAlpha())Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).apply{
                                 Canvas(this).apply{drawColor(android.graphics.Color.WHITE);drawBitmap(bitmap,0f,0f,null)}
                             }else bitmap
@@ -6802,7 +6337,7 @@ class MainActivity : AppCompatActivity() {
                                 val file=PrivateDocumentStore.save(directory,"${prefix}_${stamp}.${format}"){out->
                                     check(encoded.compress(if(format=="png")Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,if(format=="png")100 else jpegQuality,out)){"Image encoding failed"}
                                     require(owner==signedInUserId()){"Account changed during export"}
-                                    if(requiresPremium&&!hasVerifiedPremium())error("Premium verification required")
+                                    if(requiresPremium&&!hasAdvancedToolsAccess())error("Premium verification required")
                                 }
                                 saved.add(file to format)
                             }finally{if(encoded!==bitmap)encoded.recycle()}
@@ -6826,14 +6361,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun studioUpscaleDialog(uri:Uri){
         appDialog().setTitle("Image Upscaler • Resolution")
-            .setPremiumItems(arrayOf("HD • up to 1280 px","2K • up to 2048 px",if(hasVerifiedPremium())"4K • 3840 px" else "4K • Premium locked",if(hasVerifiedPremium())"8K • 7680 px" else "8K • Premium locked")){_,i->
-                if(i>=2 && !hasVerifiedPremium()){studioPremiumInfo();return@setPremiumItems}
+            .setPremiumItems(arrayOf("HD • up to 1280 px","2K • up to 2048 px","4K • 3840 px","8K • 7680 px")){_,i->
+                if(i>=2 && !hasAdvancedToolsAccess()){studioPremiumInfo();return@setPremiumItems}
                 val owner=signedInUserId()
                 advancedToolJob("Upscaling image…"){
                     require(owner==signedInUserId()){"Account changed"}
                     val edge=listOf(1280,2048,3840,7680)[i]
                     val source=decodeImageSafely(uri,edge,minOf(exportPixelBudget(),if(i>=2) 16_000_000L else 4_000_000L))
-                    if(i>=2 && !hasVerifiedPremium()){source.recycle();error("Premium verification required")}
+                    if(i>=2 && !hasAdvancedToolsAccess()){source.recycle();error("Premium verification required")}
                     val runtime=Runtime.getRuntime()
                     val estimated=edge.toLong()*edge*4L*source.width.coerceAtMost(source.height)/maxOf(source.width,source.height)
                     if(estimated*3L > runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory())){source.recycle();error("Not enough memory for this resolution. Try a smaller image or 4K.")}
@@ -6843,7 +6378,7 @@ class MainActivity : AppCompatActivity() {
                     }catch(_:OutOfMemoryError){source.recycle();error("Not enough memory for this resolution. Try a smaller size.")}
                     catch(e:Exception){source.recycle();throw e}
                     if(resized!==source) source.recycle()
-                    if(owner!=signedInUserId()||(i>=2&&!hasVerifiedPremium())){resized.recycle();error("Account or Premium access changed")}
+                    if(owner!=signedInUserId()||(i>=2&&!hasAdvancedToolsAccess())){resized.recycle();error("Account or Premium access changed")}
                     studioMultiFormatResult(resized,"Upscaled",requiresPremium=i>=2,defaultBoth=true,owner=owner)
                 }
             }.setNegativeButton("Cancel",null).show()
@@ -6916,7 +6451,7 @@ class MainActivity : AppCompatActivity() {
     private fun studioBackground(uri:Uri,change:Boolean){
         if(change && !requirePremiumTool("Background Changer")) return
         val owner=signedInUserId()
-        val premium=hasVerifiedPremium()
+        val premium=hasAdvancedToolsAccess()
         val progress=appDialog().setTitle("AI Background Remover")
             .setMessage("Detecting subject and refining transparent edges…").setCancelable(false).create()
         progress.show()
@@ -7111,12 +6646,12 @@ class MainActivity : AppCompatActivity() {
             }
         })
         panel.addView(gap(8))
-        panel.addView(label("Checkerboard is preview only. Clear saves true PNG transparency. JPG is available only with a solid background. Export requires Premium.",12f,0xFF52698A.toInt()))
+        panel.addView(label("Checkerboard is preview only. Clear saves true PNG transparency. JPG is available only with a solid background. Export is free.",12f,0xFF52698A.toInt()))
         panel.addView(format);panel.addView(webp)
         root.addView(ScrollView(this).apply{addView(panel)},LinearLayout.LayoutParams(-1,0,1f))
         val footer=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(dp(8),dp(4),dp(8),dp(6))}
         val close=nativeButton(this,ButtonRole.Secondary).apply{text="Close"}
-        val save=nativeButton(this,ButtonRole.Primary).apply{text=if(hasVerifiedPremium())"Save PNG" else "Unlock Premium"}
+        val save=nativeButton(this,ButtonRole.Primary).apply{text="Save PNG"}
         footer.addView(close,LinearLayout.LayoutParams(0,-2,1f));footer.addView(save,LinearLayout.LayoutParams(0,-2,1.6f));root.addView(footer)
         val dialog=appDialog(true).setView(root).create()
         var transferred=false
@@ -7129,13 +6664,13 @@ class MainActivity : AppCompatActivity() {
         save.setOnClickListener{
             if(owner!=signedInUserId()||appLockRequired()){dialog.dismiss();return@setOnClickListener}
             if(!requireInternet("Image export"))return@setOnClickListener
-            if(!hasVerifiedPremium()){dialog.dismiss();studioPremiumInfo("Transparent HD image export");return@setOnClickListener}
+            if(!hasAdvancedToolsAccess()){dialog.dismiss();studioPremiumInfo("Transparent HD image export");return@setOnClickListener}
             val color=backgroundColor;val refine=edgeClean;val jpg=format.isChecked&&color!=null
             val includeWebp=webp.isChecked&&Build.VERSION.SDK_INT>=30;val edited=strokes.isNotEmpty()
             transferred=true;dialog.dismiss()
             advancedToolJob("Saving transparent PNG…"){
                 try{
-                    require(owner==signedInUserId()&&hasVerifiedPremium()){"Account or Premium access changed"}
+                    require(owner==signedInUserId()&&hasAdvancedToolsAccess()){"Account or Premium access changed"}
                     val cutout=buildSubjectCutout(source,mask,refine)
                     if(edited)try{applyCutoutCorrections(source,cutout,correction)}catch(e:Throwable){cutout.recycle();throw e}
                     val output=if(color==null)cutout else try{
@@ -7152,7 +6687,7 @@ class MainActivity : AppCompatActivity() {
                             val file=PrivateDocumentStore.save(directory,"${prefix}_${stamp}.${ext}"){stream->
                                 val encoder=when{ext=="jpg"->Bitmap.CompressFormat.JPEG;ext=="webp"&&Build.VERSION.SDK_INT>=30->Bitmap.CompressFormat.WEBP_LOSSLESS;else->Bitmap.CompressFormat.PNG}
                                 check(output.compress(encoder,100,stream)){"Image encoding failed"}
-                                require(owner==signedInUserId()&&hasVerifiedPremium()){"Account or Premium access changed"}
+                                require(owner==signedInUserId()&&hasAdvancedToolsAccess()){"Account or Premium access changed"}
                             }
                             files.add(file to ext)
                         }
@@ -7212,7 +6747,7 @@ class MainActivity : AppCompatActivity() {
             }
             val limit=target.toInt()
             val preserve=keep.isChecked
-            val premium=hasVerifiedPremium()
+            val premium=hasAdvancedToolsAccess()
             dialog.dismiss()
             val progress=appDialog().setTitle("Compressing image").setMessage("Optimizing quality and saving your new file…").setCancelable(false).create()
             progress.show()
@@ -7244,7 +6779,7 @@ class MainActivity : AppCompatActivity() {
                         val bytes=checkNotNull(result)
                         val width=image.width;val height=image.height
                         val file=PrivateDocumentStore.save(directory,"Compressed_"+System.currentTimeMillis()+".jpg"){out->
-                            require(owner==signedInUserId()&&(!premium||hasVerifiedPremium())){"Account or Premium access changed"}
+                            require(owner==signedInUserId()&&(!premium||hasAdvancedToolsAccess())){"Account or Premium access changed"}
                             out.write(bytes)
                             require(owner==signedInUserId()){"Account changed"}
                         }
@@ -7343,7 +6878,7 @@ class MainActivity : AppCompatActivity() {
         val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(14));background=royalHeader(16)}
         header.addView(label("‹",26f,android.graphics.Color.WHITE,true).apply{setPadding(dp(8),0,dp(16),0);contentDescription="Back to Home";setOnClickListener{buildScreen()}})
         header.addView(label("Bill / Invoice Maker",19f,android.graphics.Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(label("♛ PRO",12f,0xFFFFD66B.toInt(),true).apply{setOnClickListener{studioPremiumInfo()}})
+        header.addView(label("FREE",12f,0xFFFFD66B.toInt(),true).apply{setOnClickListener{studioPremiumInfo()}})
         root.addView(header)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(20))}
         val banner=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18));background=royalHeader(22)}
@@ -7360,11 +6895,11 @@ class MainActivity : AppCompatActivity() {
         val kinds=listOf("Invoice" to "Professional service invoice","Bill" to "Simple sales bill","GST Invoice" to "Item tax and GST details","Quotation" to "Price proposal","Estimate" to "Estimated project cost","Receipt" to "Payment received document","Delivery Challan" to "Goods delivery document")
         val tiles: List<Triple<String,String,()->Unit>> = kinds.map{(kind,desc)->Triple(kind,desc,{showInvoiceEditor(kind)})}+listOf(
             Triple("Business Profile","Save business details",{showInvoiceDirectory("Business")}),
-            Triple("Customers • PRO","Reusable customer records",{if(requirePremiumTool("Customer manager"))showInvoiceDirectory("Customers")}),
-            Triple("Products • PRO","Reusable product records",{if(requirePremiumTool("Product manager"))showInvoiceDirectory("Products")}),
+            Triple("Customers","Reusable customer records",{if(requirePremiumTool("Customer manager"))showInvoiceDirectory("Customers")}),
+            Triple("Products","Reusable product records",{if(requirePremiumTool("Product manager"))showInvoiceDirectory("Products")}),
             Triple("Invoice History","Open saved billing PDFs",{showInvoiceHistory()}),
             Triple("Saved Drafts","Continue or delete unfinished documents",{showInvoiceDrafts()}),
-            Triple("Billing Reports • PRO","Invoice totals and CSV export",{if(requirePremiumTool("Billing reports"))showBillingReports()})
+            Triple("Billing Reports","Invoice totals and CSV export",{if(requirePremiumTool("Billing reports"))showBillingReports()})
         )
         tiles.chunked(2).forEach{pair->
             val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
@@ -7516,7 +7051,7 @@ class MainActivity : AppCompatActivity() {
         val contact=field("Phone / email",initial("contact",profile?.optString("contact").orEmpty()),80)
         val gstin=field("Business GSTIN (if registered)",initial("gstin",profile?.optString("extra").orEmpty()),15)
         var logo:ByteArray?=null;var signature:ByteArray?=null
-        panel.addView(nativeButton(this, ButtonRole.Premium).apply{text="Add business logo • PRO";isAllCaps=false;setOnClickListener{
+        panel.addView(nativeButton(this, ButtonRole.Premium).apply{text="Add business logo";isAllCaps=false;setOnClickListener{
             if(requirePremiumTool("Business logo")){invoiceLogoCallback={data->logo=data;text="Logo added • Change"};invoiceLogoPicker.launch(arrayOf("image/*"))}
         }})
         section("2 • Customer details")
@@ -7524,7 +7059,7 @@ class MainActivity : AppCompatActivity() {
         val customerAddress=field("Customer address",initial("customerAddress"),150)
         val customerGstin=field("Customer GSTIN (optional)",initial("customerGstin"),15)
         val supply=field("Place of supply / state",initial("supply"),50)
-        panel.addView(nativeButton(this, ButtonRole.Premium).apply{text="Use saved customer • PRO";isAllCaps=false;setOnClickListener{
+        panel.addView(nativeButton(this, ButtonRole.Premium).apply{text="Use saved customer";isAllCaps=false;setOnClickListener{
             if(requirePremiumTool("Customer manager")){
                 val records=invoiceRecords("Customers")
                 if(records.length()==0){Toast.makeText(this@MainActivity,"Save a customer in Customers first",Toast.LENGTH_LONG).show();return@setOnClickListener}
@@ -7567,7 +7102,7 @@ class MainActivity : AppCompatActivity() {
             fun updateLine(){val qty=q.text.toString().toBigDecimalOrNull();val rate=p.text.toString().toBigDecimalOrNull();lineTotal.text=if(qty!=null&&rate!=null) "Item subtotal: INR "+InvoiceDocument.format(qty*rate) else "Enter quantity and rate"}
             listOf(q,p,t).forEach{input->watch(input);input.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){updateLine()};override fun afterTextChanged(s:android.text.Editable?){}})}
             updateLine()
-            box.addView(nativeButton(this, ButtonRole.Premium).apply{text="Use saved product • PRO";isAllCaps=false;setOnClickListener{
+            box.addView(nativeButton(this, ButtonRole.Premium).apply{text="Use saved product";isAllCaps=false;setOnClickListener{
                 if(requirePremiumTool("Product manager")){
                     val records=invoiceRecords("Products")
                     if(records.length()==0){Toast.makeText(this@MainActivity,"Save a product first",Toast.LENGTH_LONG).show();return@setOnClickListener}
@@ -7616,11 +7151,11 @@ class MainActivity : AppCompatActivity() {
         watch(discount);watch(paid);taxMode.setOnCheckedChangeListener{_,_->updateTotals()};updateTotals()
         section("5 • PDF template")
         val template=android.widget.Spinner(this).apply{
-            adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Modern Blue • Free","Minimal Clean • Free","Corporate Green • PRO","Creative Purple • PRO","Classic Red • PRO","Gold Premium • PRO"))
+            adapter=android.widget.ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Modern Blue • Free","Minimal Clean • Free","Corporate Green","Creative Purple","Classic Red","Gold Premium"))
         }
         template.setSelection((initialDraft?.optInt("template",0)?:0).coerceIn(0,5))
         panel.addView(template)
-        panel.addView(nativeButton(this, ButtonRole.Premium).apply{text="Add handwritten signature • PRO";isAllCaps=false;setOnClickListener{
+        panel.addView(nativeButton(this, ButtonRole.Premium).apply{text="Add handwritten signature";isAllCaps=false;setOnClickListener{
             if(requirePremiumTool("Invoice signature")){
                 val pad=SignatureCanvas(this@MainActivity).apply{setBackgroundColor(android.graphics.Color.WHITE)}
                 val container=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;addView(pad,LinearLayout.LayoutParams(-1,dp(180)));addView(nativeButton(this@MainActivity, ButtonRole.Secondary).apply{text="Clear";setOnClickListener{pad.clear()}})}
@@ -8164,7 +7699,7 @@ class MainActivity : AppCompatActivity() {
     private fun showAiAssistant() {
         if (cloudToken().isBlank()) {
             appDialog().setTitle("Sign in required")
-                .setMessage("Sign in to your DocNexa account before using online AI features. Your PDF will be sent securely to DocNexa AI only after you choose a document.")
+                .setMessage("Sign in to your DocNexa account before using online AI features. Your selected PDF text will be sent to DocNexa AI. Up to 3 requests per account per UTC day, subject to service capacity.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Sign in") { _, _ -> showCloudLoginDialog() }
                 .show()
@@ -8204,7 +7739,7 @@ class MainActivity : AppCompatActivity() {
         }
         heroText.addView(label("DocNexa AI", 20f, 0xFFFFFFFF.toInt(), true))
         heroText.addView(gap(3))
-        heroText.addView(label("Your intelligent PDF workspace", 12f, 0xFFE0F5FF.toInt()))
+        heroText.addView(label("Free online AI • up to 3 requests per account per UTC day", 12f, 0xFFE0F5FF.toInt()))
         hero.addView(heroText, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(hero)
         content.addView(gap(14))
@@ -9778,7 +9313,7 @@ class MainActivity : AppCompatActivity() {
         action("↑", "Upload a saved file", "Back up a document at original quality.") {
             chooseDirectDriveUpload(token, email, account, false)
         }
-        if (hasVerifiedPremium()) action("▤", "Batch upload • Premium", "Back up to 10 selected files.") {
+        if (hasAdvancedToolsAccess()) action("▤", "Batch upload", "Back up to 10 selected files.") {
             chooseDirectDriveUpload(token, email, account, true)
         }
         action("↓", "Restore a DocNexa backup", "Find and restore previously backed-up files.") {
@@ -9836,7 +9371,7 @@ class MainActivity : AppCompatActivity() {
                 var skipped = 0
                 var failed = 0
                 for (file in files) {
-                    if (account != signedInUserId() || (batch && !hasVerifiedPremium())) break
+                    if (account != signedInUserId() || (batch && !hasAdvancedToolsAccess())) break
                     try {
                         require(privateDocumentFile(privateDocumentUri(file)) == file)
                         val uploaded=DirectDriveApi.upload(token, file, backupMime(file.name) ?: error("Unsupported file"), account){account==signedInUserId()}

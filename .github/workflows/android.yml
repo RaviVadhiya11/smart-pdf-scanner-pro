@@ -1,10 +1,10 @@
-name: Build Smart PDF Scanner Pro
+name: Build DocNexa OPPO Free
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "oppo-free" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "oppo-free" ]
 
 jobs:
   build:
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Verify OPPO source constraints
+        run: python3 scripts/check_oppo_free.py
       - name: Verify selected Doc Nexa launcher artwork
         run: |
           test -s app/src/main/res/drawable-nodpi/docnexa_selected_icon.webp
@@ -61,6 +63,13 @@ jobs:
       - name: Build signed release APK and AAB
         if: github.event_name != 'pull_request'
         run: gradle :app:assembleRelease :app:bundleRelease
+      - name: Verify OPPO billing removal
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          ! "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app/build/outputs/apk/release/app-release.apk | grep -F 'com.android.vending.BILLING'
+          gradle :app:dependencies --configuration releaseRuntimeClasspath > /tmp/oppo-release-dependencies.txt
+          if grep -F 'com.android.billingclient:billing:' /tmp/oppo-release-dependencies.txt; then exit 1; fi
       - name: Print public signing certificate fingerprints
         if: github.event_name != 'pull_request'
         run: |
@@ -83,7 +92,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: Smart-PDF-Scanner-Pro-Android-Builds
+          name: DocNexa-OPPO-Free-Android-Builds
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release.apk
@@ -94,7 +103,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Smart-PDF-Scanner-Pro-Validation
+          name: DocNexa-OPPO-Free-Validation
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/tests/testReleaseUnitTest/
