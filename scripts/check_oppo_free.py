@@ -15,3 +15,9 @@ assert 'reserve_docnexa_oppo_ai' in ai and ai.index('reserve_docnexa_oppo_ai') <
 assert 'for update' in sql and 'g >= 100' in sql and 'u >= 3' in sql
 assert 'grant execute on function public.reserve_docnexa_oppo_ai(uuid) to service_role' in sql
 print('OPPO source checks passed; runtime and DB tests are separate.')
+
+assert 'oppoBannerUnit' in m and 'InterstitialAd.load' in m and 'RewardedAd.load' in m
+assert 'oppoDoneTapped' in m and 'oppoExportsSinceAd < 3' in m and '180_000L' in m
+assert 'oppoAdBreakUntil = oppoNow() + 15 * 60_000L' in m
+assert 'oppoDebugAds()' in m and 'canRequestOppoAds()' in m
+print('OPPO ad integration source checks passed.')

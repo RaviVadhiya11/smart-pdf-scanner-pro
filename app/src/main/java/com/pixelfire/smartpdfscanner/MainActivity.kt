@@ -64,6 +64,14 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -333,6 +341,7 @@ class MainActivity : AppCompatActivity() {
 
     private val loadedNativeAds = mutableListOf<NativeAd>()
     private var adsConsentAllowed = false
+    private var oppoAdsSdkReady = false
     private var privacyOptionsRequired = false
     private lateinit var status: TextView
     private lateinit var recent: TextView
@@ -705,7 +714,7 @@ class MainActivity : AppCompatActivity() {
                     if (adsConsentAllowed) {
                         MobileAds.initialize(this) {
                             runOnUiThread {
-                                if (!isFinishing && !isDestroyed) buildScreen()
+                                if (!isFinishing && !isDestroyed) { oppoAdsSdkReady = true; preloadOppoFullscreenAds(); buildScreen() }
                             }
                         }
                     } else if (formError != null) {
@@ -719,7 +728,7 @@ class MainActivity : AppCompatActivity() {
                 if (adsConsentAllowed) {
                     MobileAds.initialize(this) {
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed) buildScreen()
+                            if (!isFinishing && !isDestroyed) { oppoAdsSdkReady = true; preloadOppoFullscreenAds(); buildScreen() }
                         }
                     }
                 }
@@ -733,8 +742,8 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Privacy options could not be opened: ${formError.message}", Toast.LENGTH_LONG).show()
             } else {
                 adsConsentAllowed=UserMessagingPlatform.getConsentInformation(this).canRequestAds()
-                if(!adsConsentAllowed)premiumAdDisposers.toList().forEach{it()}
-                else if(!isFinishing&&!isDestroyed)MobileAds.initialize(this){runOnUiThread{if(!isFinishing&&!isDestroyed)buildScreen()}}
+                if(!adsConsentAllowed){ clearOppoAdCache(); premiumAdDisposers.toList().forEach{it()} }
+                else if(!isFinishing&&!isDestroyed)MobileAds.initialize(this){runOnUiThread{if(!isFinishing&&!isDestroyed){oppoAdsSdkReady = true; preloadOppoFullscreenAds(); buildScreen()}}}
             }
         }
     }
@@ -2274,6 +2283,7 @@ class MainActivity : AppCompatActivity() {
     private fun showHomeOverflowMenu(anchor: View) {
         val popup = PopupMenu(android.view.ContextThemeWrapper(this, R.style.DocNexaPopupMenuTheme), anchor)
         popup.menu.add("About Free edition").setOnMenuItemClickListener { studioPremiumInfo(); true }
+        if (oppoRewardedUnit().isNotBlank()) popup.menu.add("Optional ad break").setOnMenuItemClickListener { offerOppoAdBreak(); true }
         popup.menu.add("Favourite documents").setOnMenuItemClickListener { showFavouriteDocs(); true }
         popup.menu.add("Google Drive & Backup").setOnMenuItemClickListener { showDriveBackupHub(); true }
         popup.menu.add("PDF / JPG").setOnMenuItemClickListener {
@@ -2351,8 +2361,8 @@ class MainActivity : AppCompatActivity() {
         bar.addView(scan,LinearLayout.LayoutParams(dp(56),dp(56)).apply{setMargins(dp(6),0,dp(6),0)})
         nav("Files","▱"){showAllDocumentsScreen()}
         nav("Me","◉"){showAppDrawer()}
+        addOppoBanner(footer)
         footer.addView(bar)
-        addNativeAdCard(footer)
         root.addView(footer)
     }
 
@@ -2387,6 +2397,7 @@ class MainActivity : AppCompatActivity() {
         privacyGateDialog = null
         privacyWindows.clear()
 
+        clearOppoAdCache()
         premiumAdDisposers.toList().forEach { it() }
         exportResultDialog?.dismiss()
         invoiceReadyDialog?.dismiss()
@@ -5340,7 +5351,7 @@ class MainActivity : AppCompatActivity() {
      * The ad is inserted between Quick Access and the PDF Tools grid.
      */
     private fun addNativeAdCard(parent: LinearLayout, insertIndex: Int = parent.childCount): () -> Unit {
-        if (!adsConsentAllowed || !isInternetAvailable() || appLockRequired()) return {}
+        if (!canRequestOppoAds()) return {}
         val disposed = AtomicBoolean(false)
         var displayedAd: NativeAd? = null
         var displayedAdView: NativeAdView? = null
@@ -5360,14 +5371,14 @@ class MainActivity : AppCompatActivity() {
         slot.addView(label("Loading advertisement…", 11f, 0xFF718096.toInt()))
         parent.addView(slot, insertIndex.coerceIn(0, parent.childCount))
 
-        val loader = AdLoader.Builder(this, getString(R.string.native_ad_unit_id))
+        val loader = AdLoader.Builder(this, oppoNativeUnit())
             .forNativeAd { nativeAd ->
-                if (disposed.get() || !adsConsentAllowed || !isInternetAvailable() || appLockRequired() || isFinishing || isDestroyed || !slot.isAttachedToWindow) {
+                if (disposed.get() || !canRequestOppoAds() || !slot.isAttachedToWindow) {
                     nativeAd.destroy()
                     return@forNativeAd
                 }
                 runOnUiThread {
-                    if (disposed.get() || !adsConsentAllowed || !isInternetAvailable() || appLockRequired() || isFinishing || isDestroyed || !slot.isAttachedToWindow) {
+                    if (disposed.get() || !canRequestOppoAds() || !slot.isAttachedToWindow) {
                         nativeAd.destroy()
                         return@runOnUiThread
                     }
@@ -6084,6 +6095,201 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val premiumAdDisposers = mutableListOf<() -> Unit>()
+
+    // OPPO ad formats. Debug builds always use Google's demo ad units.
+    // A release format is disabled until its own production ID is configured.
+    private fun oppoDebugAds() = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    private fun oppoNativeUnit() = if(oppoDebugAds()) "ca-app-pub-3940256099942544/2247696110" else getString(R.string.native_ad_unit_id)
+    private fun oppoBannerUnit() = if(oppoDebugAds()) "ca-app-pub-3940256099942544/9214589741" else getString(R.string.oppo_banner_ad_unit_id).trim()
+    private fun oppoInterstitialUnit() = if(oppoDebugAds()) "ca-app-pub-3940256099942544/1033173712" else getString(R.string.oppo_interstitial_ad_unit_id).trim()
+    private fun oppoRewardedUnit() = if(oppoDebugAds()) "ca-app-pub-3940256099942544/5224354917" else getString(R.string.oppo_rewarded_ad_unit_id).trim()
+
+    private var oppoBannerView: AdView? = null
+    private var oppoInterstitial: InterstitialAd? = null
+    private var oppoRewarded: RewardedAd? = null
+    private var oppoInterstitialLoading = false
+    private var oppoRewardedLoading = false
+    private var oppoInterstitialLoadedAt = 0L
+    private var oppoRewardedLoadedAt = 0L
+    private var oppoInterstitialAttemptAt = -60_000L
+    private var oppoRewardedAttemptAt = -60_000L
+    private var oppoAdGeneration = 0
+    private var oppoFullScreenShowing = false
+    private var oppoAdBreakUntil = 0L
+    private var oppoExportsSinceAd = 0
+    private var oppoLastFullscreenAt = android.os.SystemClock.elapsedRealtime()
+    private fun oppoNow() = android.os.SystemClock.elapsedRealtime()
+    private fun canRequestOppoAds() = oppoAdsSdkReady && adsConsentAllowed && onlineForeground &&
+        !isFinishing && !isDestroyed && isInternetAvailable() && !appLockRequired() &&
+        oppoNow() >= oppoAdBreakUntil && !oppoFullScreenShowing
+
+    private fun clearOppoAdCache() {
+        oppoAdGeneration++
+        oppoInterstitial = null
+        oppoRewarded = null
+        oppoInterstitialLoading = false
+        oppoRewardedLoading = false
+    }
+
+    // Anchored adaptive home banner. It is separate from document controls;
+    // remove and destroy it when its host detaches, consent changes, or reward starts.
+    private fun addOppoBanner(parent: LinearLayout) {
+        val unit = oppoBannerUnit()
+        if(unit.isBlank() || !canRequestOppoAds()) return
+        val width = resources.configuration.screenWidthDp - 24
+        if(width < 280) return
+        val slot = FrameLayout(this).apply {
+            setPadding(dp(8), dp(4), dp(8), dp(12))
+            visibility = View.GONE
+        }
+        val banner = AdView(this).apply {
+            adUnitId = unit
+            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this@MainActivity, width))
+        }
+        oppoBannerView = banner
+        slot.addView(banner, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        parent.addView(slot, LinearLayout.LayoutParams(-1, -2))
+        var disposed = false
+        lateinit var dispose: () -> Unit
+        fun release() {
+            if(disposed) return
+            disposed = true
+            premiumAdDisposers.remove(dispose)
+            if(oppoBannerView === banner) oppoBannerView = null
+            banner.destroy()
+        }
+        dispose = { release(); (slot.parent as? ViewGroup)?.removeView(slot) }
+        premiumAdDisposers.add(dispose)
+        slot.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) { release() }
+        })
+        banner.adListener = object : AdListener() {
+            override fun onAdLoaded() {
+                if(disposed || !canRequestOppoAds()) { dispose(); return }
+                slot.visibility = View.VISIBLE
+            }
+            override fun onAdFailedToLoad(error: LoadAdError) { dispose() }
+        }
+        banner.loadAd(AdRequest.Builder().build())
+    }
+
+    private fun preloadOppoFullscreenAds() {
+        if(!canRequestOppoAds()) return
+        val now = oppoNow()
+        if(now - oppoInterstitialLoadedAt >= 45 * 60_000L) oppoInterstitial = null
+        if(now - oppoRewardedLoadedAt >= 45 * 60_000L) oppoRewarded = null
+        val generation = oppoAdGeneration
+        val interUnit = oppoInterstitialUnit()
+        if(interUnit.isNotBlank() && oppoInterstitial == null && !oppoInterstitialLoading && now-oppoInterstitialAttemptAt >= 60_000L) {
+            oppoInterstitialLoading = true
+            oppoInterstitialAttemptAt = now
+            InterstitialAd.load(this, interUnit, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) {
+                    if(generation != oppoAdGeneration) return
+                    oppoInterstitialLoading = false
+                    if(canRequestOppoAds()) { oppoInterstitial = ad; oppoInterstitialLoadedAt = oppoNow() }
+                }
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    if(generation == oppoAdGeneration) { oppoInterstitialLoading = false; oppoInterstitial = null }
+                }
+            })
+        }
+        val rewardUnit = oppoRewardedUnit()
+        if(rewardUnit.isNotBlank() && oppoRewarded == null && !oppoRewardedLoading && now-oppoRewardedAttemptAt >= 60_000L) {
+            oppoRewardedLoading = true
+            oppoRewardedAttemptAt = now
+            RewardedAd.load(this, rewardUnit, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    if(generation != oppoAdGeneration) return
+                    oppoRewardedLoading = false
+                    if(canRequestOppoAds()) { oppoRewarded = ad; oppoRewardedLoadedAt = oppoNow() }
+                }
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    if(generation == oppoAdGeneration) { oppoRewardedLoading = false; oppoRewarded = null }
+                }
+            })
+        }
+    }
+
+    private fun finishOppoFullscreen() {
+        oppoFullScreenShowing = false
+        // The next ad is loaded opportunistically, never shown from a load callback.
+        if(!isFinishing && !isDestroyed) preloadOppoFullscreenAds()
+    }
+
+    // Only called after the user taps Done on a successful export result.
+    // Count completed result sessions, not taps on individual tools.
+    private fun onOppoExportDone() {
+        if(oppoInterstitialUnit().isBlank() || !canRequestOppoAds()) return
+        oppoExportsSinceAd = minOf(3, oppoExportsSinceAd + 1)
+        preloadOppoFullscreenAds()
+        val ad = oppoInterstitial ?: return
+        val now = oppoNow()
+        if(oppoExportsSinceAd < 3 || now - oppoLastFullscreenAt < 180_000L ||
+            now - oppoInterstitialLoadedAt >= 45 * 60_000L || resultCopyBusy.get()) return
+        // Wait for the result dialog to dismiss; do not schedule an impression later
+        // if there is no preloaded ad or the app is no longer in a safe foreground state.
+        oppoInterstitial = null
+        window.decorView.post {
+            if(!canRequestOppoAds() || exportResultDialog?.isShowing == true || resultCopyBusy.get()) return@post
+            oppoFullScreenShowing = true
+            oppoExportsSinceAd = 0
+            oppoLastFullscreenAt = oppoNow()
+            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                override fun onAdDismissedFullScreenContent() { finishOppoFullscreen() }
+                override fun onAdFailedToShowFullScreenContent(error: AdError) { finishOppoFullscreen() }
+            }
+            runCatching { ad.show(this@MainActivity) }.onFailure { finishOppoFullscreen() }
+        }
+    }
+
+    private fun offerOppoAdBreak() {
+        if(oppoNow() < oppoAdBreakUntil) {
+            Toast.makeText(this, "Your 15-minute session ad break is active.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if(!canRequestOppoAds()) {
+            Toast.makeText(this, "Ad break is currently unavailable. All tools remain free.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        preloadOppoFullscreenAds()
+        appDialog().setTitle("Optional ad break")
+            .setMessage("Watch one rewarded ad to hide DocNexa ads for 15 minutes in this app session. No purchase is needed and all tools remain available if you skip. You do not need to click the ad.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Watch ad") { _, _ -> showOppoRewardedAd() }.show()
+    }
+
+    private fun showOppoRewardedAd() {
+        if(!canRequestOppoAds()) return
+        preloadOppoFullscreenAds()
+        val ad = oppoRewarded
+        if(ad == null || oppoNow() - oppoRewardedLoadedAt >= 45 * 60_000L) {
+            Toast.makeText(this, "Rewarded ad not ready. Please try again later. All tools remain free.", Toast.LENGTH_LONG).show()
+            return
+        }
+        oppoRewarded = null
+        oppoFullScreenShowing = true
+        oppoLastFullscreenAt = oppoNow()
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { finishOppoFullscreen() }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                finishOppoFullscreen()
+                Toast.makeText(this@MainActivity, "Ad unavailable. No tools are restricted.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        runCatching {
+            ad.show(this) {
+                if(!isFinishing && !isDestroyed) {
+                    oppoAdBreakUntil = oppoNow() + 15 * 60_000L
+                    clearOppoAdCache()
+                    premiumAdDisposers.toList().forEach { it() }
+                    Toast.makeText(this, "15-minute session ad break activated.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.onFailure { finishOppoFullscreen() }
+    }
+
     // OPPO Free edition: local advanced tools never require a paid entitlement.
     private fun hasAdvancedToolsAccess(): Boolean = true
     private fun requirePremiumTool(feature: String): Boolean = hasAdvancedToolsAccess()
@@ -6093,6 +6299,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startStrictOnlineMode()
+        oppoBannerView?.resume()
+        preloadOppoFullscreenAds()
     }
     override fun onStop() {
         closeLocker()
@@ -6100,6 +6308,7 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
     override fun onPause() {
+        oppoBannerView?.pause()
         stopStrictOnlineMonitoring()
         super.onPause()
     }
@@ -10461,7 +10670,8 @@ class MainActivity : AppCompatActivity() {
             }
             panel.addView(zipButton, LinearLayout.LayoutParams(-1, dp(48)))
 
-            val dialog = appDialog().setTitle("Save & Export").setView(toolDialogScroll(panel, 0.80f)).setNegativeButton("Done", null).create()
+            var oppoDoneTapped = false
+            val dialog = appDialog().setTitle("Save & Export").setView(toolDialogScroll(panel, 0.80f)).setNegativeButton("Done") { _, _ -> oppoDoneTapped = true }.create()
             exportResultDialog = dialog
             var displayedUri: String? = null
             var selectorEntries = emptyList<String>()
@@ -10566,6 +10776,7 @@ class MainActivity : AppCompatActivity() {
                 resultPreviewGeneration.incrementAndGet()
                 if (exportResultDialog === dialog) {
                     exportResultDialog = null; refreshExportResult = null; exportStatusView = null; exportResults.clear()
+                    if(oppoDoneTapped) onOppoExportDone()
                 }
             }
             dialog.show()
