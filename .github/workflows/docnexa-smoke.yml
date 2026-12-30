@@ -1,0 +1,50 @@
+name: DocNexa 29 Android smoke check
+on:
+  push:
+    branches: [qa/docnexa-29-emulator]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52793829442
+          name: DocNexa-OPPO-Free-Android-Builds
+          path: build
+      - name: Start Android 35 and check signed app
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chmod 666 /dev/kvm
+          img="system-images;android-35;google_apis;x86_64"
+          sdkmanager "emulator" "$img"
+          echo no | avdmanager create avd -n doc -k "$img" -d pixel_6
+          emulator -avd doc -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/boot.log 2>&1 &
+          timeout 180 adb wait-for-device || { tail /tmp/boot.log; exit 1; }
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done
+          adb shell input keyevent 82
+          adb install build/apk/release/app-release.apk
+          pkg=com.pixelfire.smartpdfscanner
+          adb shell dumpsys package "$pkg" | grep 'versionCode=29'
+          mkdir shots
+          for density in 420 520; do
+            adb shell wm density "$density"
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -n "$pkg/.MainActivity"
+            sleep 10
+            adb exec-out screencap -p > shots/$density.png
+            adb shell uiautomator dump /sdcard/window.xml && adb pull /sdcard/window.xml shots/$density.xml
+            adb shell pidof "$pkg" || { adb logcat -b crash -d | tail -60; exit 1; }
+            adb shell dumpsys activity activities | grep -m1 'mResumedActivity\|topResumedActivity' || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-35-check
+          path: shots/
+          retention-days: 2
